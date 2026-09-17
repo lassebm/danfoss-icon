@@ -319,6 +319,11 @@ CONFIG_SCHEMA = (
     .extend(cv.COMPONENT_SCHEMA)
 )
 
+# The controller link is a fixed 115200 8N1 RS-485 bus — reject a mismatched uart at config time.
+FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
+    "danfoss_icon", baud_rate=115200, require_tx=True, require_rx=True
+)
+
 # Schemas to fill defaults for the entity configs we build per room from the pre-declared IDs.
 _GEN_CLIMATE_SCHEMA = climate_.climate_schema(DanfossIconClimate).extend(
     cv.COMPONENT_SCHEMA

@@ -505,7 +505,6 @@ void DanfossIconHub::dump_config() {
   ESP_LOGCONFIG(TAG, "  Poll interval: %u ms", (unsigned) this->poll_interval_ms_);
   ESP_LOGCONFIG(TAG, "  Reply timeout: %u ms", (unsigned) this->reply_timeout_ms_);
   ESP_LOGCONFIG(TAG, "  Rooms polled: %u", (unsigned) this->rooms_.size());
-  this->check_uart_settings(115200);
   // Replayed on every client connect (esphome logs / HA subscribe with dump_config=true).
   if (this->disc_inventory_.empty()) {
     ESP_LOGCONFIG(TAG, "  Discovery: (pending — probe runs at boot)");
