@@ -7,12 +7,16 @@ esphome:
   devices:
     - id: dev_kitchen
       name: "Kitchen"
+      relation: child
     - id: dev_bedroom
       name: "Bedroom"
+      relation: child
     - id: dev_entrance
       name: "Entrance"
+      relation: child
     - id: dev_bathroom
       name: "Bathroom"
+      relation: child
 
 esp32:
   board: esp32-c3-devkitm-1

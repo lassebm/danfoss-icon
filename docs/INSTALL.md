@@ -87,6 +87,7 @@ esphome:
   devices:
     - id: dev_kitchen
       name: "Kitchen"
+      relation: child
 
 danfoss_icon:
   rooms:

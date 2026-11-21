@@ -65,27 +65,42 @@ void DanfossIconTextSensor::on_attr(uint8_t idx, uint16_t attr_id, const uint8_t
       }
       break;
     case DI_TEXT_HEX:
-      out = format_hex(data, len);  // lowercase hex string
+      out.resize(format_hex_size(len));  // lowercase hex string
+      format_hex_to(&out[0], out.size(), data, len);
+      out.resize(len * 2);
       break;
     case DI_TEXT_PRODUCT:  // device descriptor 0x0080: product id at bytes [4:5]
       if (len >= 6) {
         uint16_t pid = ((uint16_t) data[4] << 8) | data[5];
         const char *name = product_id_name(pid);
-        out = name != nullptr ? std::string(name) : str_sprintf("unknown(0x%04X)", pid);
+        char buf[20];
+        if (name == nullptr) {
+          snprintf(buf, sizeof(buf), "unknown(0x%04X)", pid);
+          name = buf;
+        }
+        out = name;
       }
       break;
     case DI_TEXT_HWVER:  // 0x0015 REVISION bytes [0:1]
-      if (len >= 2)
-        out = str_sprintf("%u.%02u", data[0], data[1]);
+      if (len >= 2) {
+        char buf[8];
+        snprintf(buf, sizeof(buf), "%u.%02u", data[0], data[1]);
+        out = buf;
+      }
       break;
     case DI_TEXT_SWVER:  // 0x0015 REVISION bytes [2:3]
-      if (len >= 4)
-        out = str_sprintf("%u.%02u", data[2], data[3]);
+      if (len >= 4) {
+        char buf[8];
+        snprintf(buf, sizeof(buf), "%u.%02u", data[2], data[3]);
+        out = buf;
+      }
       break;
     case DI_TEXT_SERIAL:  // u32 BE as decimal
       if (len >= 4) {
         uint32_t v = ((uint32_t) data[0] << 24) | ((uint32_t) data[1] << 16) | ((uint32_t) data[2] << 8) | data[3];
-        out = str_sprintf("%u", (unsigned) v);
+        char buf[12];
+        snprintf(buf, sizeof(buf), "%u", (unsigned) v);
+        out = buf;
       }
       break;
     case DI_TEXT_FAULT_ROOM:
@@ -133,11 +148,19 @@ void DanfossIconTextSensor::on_attr(uint8_t idx, uint16_t attr_id, const uint8_t
       break;
     }
     case DI_TEXT_FLOOR_MODE:  // 0x030A floor-sensor mode (1 byte)
-      if (len >= 1)
-        out = data[0] == 0   ? "Comfort"  // room+floor: regulate air, floor min holds comfort
-              : data[0] == 1 ? "Floor"    // regulate on floor sensor; setpoint is the floor target
-              : data[0] == 2 ? "Dual"     // radiator regulates air, floor min/max clamp the floor
-                             : str_sprintf("unknown(%u)", data[0]);
+      if (len >= 1) {
+        if (data[0] == 0) {
+          out = "Comfort";  // room+floor: regulate air, floor min holds comfort
+        } else if (data[0] == 1) {
+          out = "Floor";  // regulate on floor sensor; setpoint is the floor target
+        } else if (data[0] == 2) {
+          out = "Dual";  // radiator regulates air, floor min/max clamp the floor
+        } else {
+          char buf[16];
+          snprintf(buf, sizeof(buf), "unknown(%u)", data[0]);
+          out = buf;
+        }
+      }
       break;
     case DI_TEXT_OUTPUTS:
       break;  // handled above (multi-attr union)

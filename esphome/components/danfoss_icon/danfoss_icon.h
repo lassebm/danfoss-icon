@@ -100,6 +100,7 @@ class DanfossIconHub final : public Component, public uart::UARTDevice {
   // Decode+log one discovery reply. Returns true if the slot is present/populated.
   bool log_discovery_(uint8_t idx, const std::vector<uint16_t> &attrs, const uint8_t *val, size_t vlen);
   void record_discovery_(const std::string &line);
+  void yaml_line_(const char *fmt, ...) __attribute__((format(printf, 2, 3)));  // queue one print_yaml() line
   void maybe_send_next_();
   void send_read_(const PollItem &item, bool discovery);
   void send_write_(const WriteReq &w);

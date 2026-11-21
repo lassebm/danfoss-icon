@@ -14,15 +14,15 @@ void DanfossIconClimate::setup() {
   this->mode = climate::CLIMATE_MODE_HEAT;      // initial; corrected from 0x0509 on first poll
   this->preset = climate::CLIMATE_PRESET_HOME;  // initial; corrected from 0x100A on first poll
   // Persist the restore-on-HEAT setpoint across reboots: when a room is left OFF (setpoint parked
-  // at frost), this is the value HEAT restores. Keyed off the entity's object-id hash.
-  this->saved_target_pref_ = global_preferences->make_preference<float>(this->get_object_id_hash() ^ 0x53415645U);
+  // at frost), this is the value HEAT restores. Stored as an entity preference (salted per value).
+  this->saved_target_pref_ = this->make_entity_preference<float>(0x53415645U);
   float v;
   if (this->saved_target_pref_.load(&v) && !std::isnan(v))
     this->saved_target_ = v;
   // Restore per-room setpoint bounds (0x0507/0x0508) so traits() reports the right visual range at
   // boot — the API entity-list runs before the first poll. Refreshed from the controller on poll.
-  this->room_min_pref_ = global_preferences->make_preference<float>(this->get_object_id_hash() ^ 0x4D494E00U);
-  this->room_max_pref_ = global_preferences->make_preference<float>(this->get_object_id_hash() ^ 0x4D415800U);
+  this->room_min_pref_ = this->make_entity_preference<float>(0x4D494E00U);
+  this->room_max_pref_ = this->make_entity_preference<float>(0x4D415800U);
   if (this->room_min_pref_.load(&v) && !std::isnan(v))
     this->room_min_ = v;
   if (this->room_max_pref_.load(&v) && !std::isnan(v))

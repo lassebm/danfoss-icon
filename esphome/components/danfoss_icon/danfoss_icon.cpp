@@ -1,6 +1,7 @@
 #include "danfoss_icon.h"
 #include "esphome/core/log.h"
 #include "esphome/core/helpers.h"
+#include <cstdarg>
 #include <cstring>
 #include <cstdio>
 #include <algorithm>
@@ -341,7 +342,8 @@ void DanfossIconHub::send_write_(const WriteReq &w) {
   this->in_flight_ = InFlight{true, false, w.idx, {w.attr}, w.value, "write"};
   this->state_ = TxState::WAITING;
   this->tx_time_ms_ = millis();
-  ESP_LOGD(TAG, "-> write idx=0x%02X attr=0x%04X: %s", w.idx, w.attr, format_hex_pretty(buf, n).c_str());
+  char hex[format_hex_pretty_size(sizeof(buf))];
+  ESP_LOGD(TAG, "-> write idx=0x%02X attr=0x%04X: %s", w.idx, w.attr, format_hex_pretty_to(hex, buf, n));
 }
 
 // Slice a discovery reply and log a decoded, human-readable inventory line.
@@ -405,9 +407,11 @@ bool DanfossIconHub::log_discovery_(uint8_t idx, const std::vector<uint16_t> &at
   if (idx <= 0x03) {  // controller / rail — present only if it has a real revision
     if (rev == 0)
       return false;  // absent controller (idx 2/3 reply with zeroed revision)
-    this->record_discovery_(str_sprintf("Controller %u (idx 0x%02X): fw %s, hw %u.%02u, sw %u.%02u", idx, idx, fw,
-                                        (unsigned) ((rev >> 24) & 0xFF), (unsigned) ((rev >> 16) & 0xFF),
-                                        (unsigned) ((rev >> 8) & 0xFF), (unsigned) (rev & 0xFF)));
+    char line[96];
+    snprintf(line, sizeof(line), "Controller %u (idx 0x%02X): fw %s, hw %u.%02u, sw %u.%02u", idx, idx, fw,
+             (unsigned) ((rev >> 24) & 0xFF), (unsigned) ((rev >> 16) & 0xFF), (unsigned) ((rev >> 8) & 0xFF),
+             (unsigned) (rev & 0xFF));
+    this->record_discovery_(line);
     this->disc_controllers_.push_back(idx);
     return true;
   } else {  // room / thermostat — present only if it has a product id (descriptor [4:5])
@@ -426,8 +430,10 @@ bool DanfossIconHub::log_discovery_(uint8_t idx, const std::vector<uint16_t> &at
       strcpy(floorbuf, "none");
     // Actuator channels serving this room (union of the slow/med/fast groups).
     std::string outs = format_output_channels(outlo | outmid | outhi);
-    this->record_discovery_(str_sprintf("Room %u (idx 0x%02X): %s, fw %s, floor %s, outputs %s",
-                                        (unsigned) (idx - 0x30), idx, type, fw, floorbuf, outs.c_str()));
+    char line[192];
+    snprintf(line, sizeof(line), "Room %u (idx 0x%02X): %s, fw %s, floor %s, outputs %s", (unsigned) (idx - 0x30), idx,
+             type, fw, floorbuf, outs.c_str());
+    this->record_discovery_(line);
     this->disc_rooms_.push_back(idx);
     if (h_floor && floor != DI_TEMP_INVALID)
       this->disc_floor_rooms_.push_back(idx);  // a real floor reading -> floor sensor fitted
@@ -440,9 +446,7 @@ void DanfossIconHub::print_yaml() {
   // few lines per iteration, so a large dump never blocks one loop past the slow-loop watchdog.
   this->yaml_pending_.clear();
   this->yaml_idx_ = 0;
-  auto emit = [this](std::string s) { this->yaml_pending_.push_back(std::move(s)); };
-
-  emit("----- discovered config (paste-ready, sub-device grouped) -----");
+  this->yaml_line_("----- discovered config (paste-ready, sub-device grouped) -----");
   // The primary controller (rail idx 1) is implicit = this node device, so it needs no config.
   // Secondary controllers (rail idx 2/3) each get a sub-device. Rooms are always sub-deviced.
   size_t n_secondary = 0;
@@ -451,47 +455,59 @@ void DanfossIconHub::print_yaml() {
       n_secondary++;
   // HA sub-devices go under esphome:.
   if (!this->disc_rooms_.empty() || n_secondary > 0) {
-    emit("esphome:");
-    emit("  devices:");
+    this->yaml_line_("esphome:");
+    this->yaml_line_("  devices:");
     for (uint8_t idx : this->disc_rooms_) {
       unsigned g = idx - 0x31 + 1;
-      emit(str_sprintf("    - id: dev_room_%u", g));
-      emit(str_sprintf("      name: \"Room %u\"", g));
+      this->yaml_line_("    - id: dev_room_%u", g);
+      this->yaml_line_("      name: \"Room %u\"", g);
+      this->yaml_line_("      relation: child");  // a zone of this node
     }
     for (uint8_t idx : this->disc_controllers_)
       if (idx > 1) {
-        emit(str_sprintf("    - id: dev_secondary_%u", idx));
-        emit(str_sprintf("      name: \"Secondary Controller %u\"", idx - 1));
+        this->yaml_line_("    - id: dev_secondary_%u", idx);
+        this->yaml_line_("      name: \"Secondary Controller %u\"", idx - 1);
+        this->yaml_line_("      relation: via");  // separate physical controller reached over the link
       }
   }
   // Hub room/secondary-controller lists referencing those devices.
-  emit("danfoss_icon:");
+  this->yaml_line_("danfoss_icon:");
   if (!this->disc_rooms_.empty()) {
-    emit("  rooms:");
+    this->yaml_line_("  rooms:");
     for (uint8_t idx : this->disc_rooms_) {
       uint8_t rel = idx - 0x31, m = rel / 15 + 1, n = rel % 15 + 1;
-      emit(str_sprintf("    - number: %u", n));
+      this->yaml_line_("    - number: %u", n);
       if (m > 1)
-        emit(str_sprintf("      controller: %u", m));  // rail position; omitted for the primary (1)
-      emit(str_sprintf("      name: \"Room %u\"", (unsigned) (rel + 1)));
-      emit(str_sprintf("      device_id: dev_room_%u", (unsigned) (rel + 1)));
+        this->yaml_line_("      controller: %u", m);  // rail position; omitted for the primary (1)
+      this->yaml_line_("      name: \"Room %u\"", (unsigned) (rel + 1));
+      this->yaml_line_("      device_id: dev_room_%u", (unsigned) (rel + 1));
       // Floor sensor detected (0x0304 reported a real value) -> enable the floor feature set.
       if (std::find(this->disc_floor_rooms_.begin(), this->disc_floor_rooms_.end(), idx) !=
           this->disc_floor_rooms_.end())
-        emit("      floor: true");
+        this->yaml_line_("      floor: true");
     }
   }
   // Primary controller identity folds onto this node device automatically — no block needed.
   if (n_secondary > 0) {
-    emit("  secondary_controllers:");
+    this->yaml_line_("  secondary_controllers:");
     for (uint8_t idx : this->disc_controllers_)
       if (idx > 1) {
-        emit(str_sprintf("    - number: %u", idx));  // rail position (2 = first secondary, 3 = second)
-        emit(str_sprintf("      name: \"Secondary Controller %u\"", idx - 1));
-        emit(str_sprintf("      device_id: dev_secondary_%u", idx));
+        this->yaml_line_("    - number: %u", idx);  // rail position (2 = first secondary, 3 = second)
+        this->yaml_line_("      name: \"Secondary Controller %u\"", idx - 1);
+        this->yaml_line_("      device_id: dev_secondary_%u", idx);
       }
   }
-  emit("---------------------------------------------------------------");
+  this->yaml_line_("---------------------------------------------------------------");
+}
+
+// Format one print_yaml() line into a stack buffer and queue it for loop() to log.
+void DanfossIconHub::yaml_line_(const char *fmt, ...) {
+  char buf[80];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, args);
+  va_end(args);
+  this->yaml_pending_.emplace_back(buf);
 }
 
 // Log a discovery line live and cache it so dump_config() can replay it on every connect.
