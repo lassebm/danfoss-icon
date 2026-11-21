@@ -29,17 +29,20 @@ the README for the full picture.
 
 ## Formatting & linting
 
-Mirrors upstream ESPHome's toolchain — **run these before committing** (configs are at the repo
-root; there is no CI to catch misses):
+Mirrors upstream ESPHome's toolchain. The configs (`.clang-format`, `.yamllint`, and the ruff
+sections of `pyproject.toml`) are copies of upstream's, and the tool versions are pinned to
+upstream's. **Run these before committing.** There is no CI to catch misses:
 
-- **C++** — `clang-format -i esphome/components/danfoss_icon/*.h esphome/components/danfoss_icon/*.cpp`
-  (uses `.clang-format`).
-- **Python** — `ruff format . && ruff check .` (uses `pyproject.toml`).
-- **YAML** — `yamllint .` (uses `.yamllint`).
+- **C++** — `uvx --from clang-format==23.1.3 clang-format -i esphome/components/danfoss_icon/*.h esphome/components/danfoss_icon/*.cpp`
+- **Python** — `uvx ruff@0.17.5 format . && uvx ruff@0.17.5 check .`
+- **YAML** — `uvx yamllint@1.38.0 .`
 
-If a tool isn't installed locally, run the pinned-or-latest version ephemerally, e.g.
-`uvx ruff format .`, `uvx yamllint .`, `uvx --from clang-format clang-format -i …`. After touching
-`protocol.h`, also re-run the host protocol test above.
+Use these pinned versions, not whatever is installed locally or the latest release. A newer tool can
+stabilize a lint rule or reformat code, which changes results without any change here. After
+touching `protocol.h`, also re-run the host protocol test above.
+
+If a linter flags something new, check upstream's config before changing code. Upstream may already
+ignore the rule. Sync the config rather than working around it.
 
 ## Architecture (start at `danfoss_icon.h`)
 
@@ -78,6 +81,12 @@ When bringing the component up to a new ESPHome release (or fixing a break cause
   `make_entity_preference<T>()` instead of raw `make_preference(get_object_id_hash() ^ …)`. A
   successful compile isn't proof. Also check the headers for deprecations that still build.
 - Update the example config, the docs and the Discover Config output for any new YAML requirements.
+- Re-sync the tooling from upstream's `dev` branch:
+  - Update the pinned versions in "Formatting & linting" from `requirements_test.txt` (ruff) and
+    `requirements_dev.txt` (clang-format, yamllint).
+  - Diff `.clang-format`, `.yamllint`, and the ruff sections of `pyproject.toml` against upstream's
+    and adopt the changes.
+  - Re-run the formatters and linters.
 - Verify with a full `esphome compile` (check for warnings or deprecations from the component), the
   host protocol test, and the linters.
 
