@@ -64,6 +64,23 @@ If a tool isn't installed locally, run the pinned-or-latest version ephemerally,
   …) because the same-named submodules shadow them.
 - Otherwise, match the style of the surrounding code and docs.
 
+## Keeping up with ESPHome releases
+
+When bringing the component up to a new ESPHome release (or fixing a break caused by one):
+
+- Read the release notes for **every** version since the last update, not just the latest. Start
+  with the blog posts on esphome.io (upgrade checklist, breaking changes, developer-facing changes),
+  and use the full changelogs or developers.esphome.io when you need more detail.
+- **Use the replacement upstream recommends.** Don't use a shim or a local workaround. When
+  something is removed, moved or deprecated, find what the release notes, the `ESPDEPRECATED`
+  message, or the header comments point to, and migrate to that. For example, use the stack-based
+  `*_to` / `snprintf` helpers instead of the heap-allocating ones now in `alloc_helpers.h`, and
+  `make_entity_preference<T>()` instead of raw `make_preference(get_object_id_hash() ^ …)`. A
+  successful compile isn't proof. Also check the headers for deprecations that still build.
+- Update the example config, the docs and the Discover Config output for any new YAML requirements.
+- Verify with a full `esphome compile` (check for warnings or deprecations from the component), the
+  host protocol test, and the linters.
+
 ## Don't
 
 - Commit `secrets.yaml`, the `.esphome/` build cache, or anything under `reverse-engineering/`.
