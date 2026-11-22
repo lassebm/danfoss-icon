@@ -27,7 +27,7 @@ the README for the full picture.
 
 - **Test suite (no hardware needed):** `script/test`. It needs `uv` and a C++ compiler, and pins its
   Python deps (ESPHome included) in `tests/requirements.txt`. It runs:
-  - `tests/unit/*.cpp`: host C++ tests of `protocol.h` (framing, CRC, slicing).
+  - `tests/unit/*.cpp`: host C++ tests of `protocol.h` (framing, CRC, slicing, wrap-safe deadlines).
   - `tests/config/`: `esphome config` on fixtures. `valid/` must pass; each `invalid/` file must
     fail with the message on its `# expect-error:` first line.
   - `tests/e2e/`: the real component built for ESPHome's `host` platform, its UART a pseudo-terminal

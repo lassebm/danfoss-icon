@@ -42,6 +42,11 @@ static const uint16_t DI_ATTR_SETPOINT_AWAY = 0x050A;   // setpoint for the Away
 static const uint16_t DI_ATTR_SETPOINT_SLEEP = 0x050B;  // setpoint for the Sleep preset
 static const uint16_t DI_ATTR_ERROR_CODE = 0x03F0;      // room/rail fault-code bitmask
 
+// True once `now` has reached `deadline`, both millis()-style uint32 timestamps. Compares the signed
+// difference, so it stays correct across the 2^32 ms (~49.7 day) rollover as long as the two are
+// within 2^31 ms of each other. Never compare millis() timestamps with < directly.
+inline bool deadline_reached(uint32_t now, uint32_t deadline) { return (int32_t) (now - deadline) >= 0; }
+
 // CRC-16/MODBUS: init 0xFFFF, reflected poly 0xA001.
 inline uint16_t crc16_modbus(const uint8_t *data, size_t len) {
   uint16_t crc = 0xFFFF;

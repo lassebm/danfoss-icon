@@ -124,6 +124,7 @@ void DanfossIconHub::loop() {
     this->finish_transaction_();
     // The reply may still be in transit. Hold the bus until it has been quiet for one timeout window
     // so the stale reply is discarded as unsolicited rather than misattributed to the next request.
+    this->resync_active_ = true;
     this->resync_quiet_until_ms_ = millis() + this->reply_timeout_ms_;
   }
 
@@ -183,7 +184,7 @@ void DanfossIconHub::handle_frame_(const uint8_t *f, size_t len) {
     return;
   }
   if (this->state_ != TxState::WAITING) {
-    if (millis() < this->resync_quiet_until_ms_) {
+    if (this->resync_active_ && !deadline_reached(millis(), this->resync_quiet_until_ms_)) {
       // Expected: the late reply for a just-timed-out request. Discard it and keep draining until the
       // bus stays quiet for a full window, so we don't misattribute it to the next request.
       ESP_LOGD(TAG, "discarded stale 0x0D after timeout (resync)");
@@ -278,10 +279,10 @@ void DanfossIconHub::maybe_send_next_() {
     return;
   // After a timeout, hold off until the bus has been quiet for a full window (see resync_quiet_until_ms_)
   // so a late, stale reply is dropped as unsolicited instead of being misattributed to this request.
-  if (this->resync_quiet_until_ms_ != 0) {
-    if (millis() < this->resync_quiet_until_ms_)
+  if (this->resync_active_) {
+    if (!deadline_reached(millis(), this->resync_quiet_until_ms_))
       return;
-    this->resync_quiet_until_ms_ = 0;
+    this->resync_active_ = false;
   }
   if (!this->write_queue_.empty()) {  // writes jump the queue ahead of polling
     this->send_write_(this->write_queue_.front());

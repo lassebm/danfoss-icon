@@ -135,6 +135,7 @@ class DanfossIconHub final : public Component, public uart::UARTDevice {
   // off-by-one until reboot. After a timeout we hold off sending the next request until the bus has
   // been quiet for this long, so the stale reply lands in the unsolicited (dropped) path and we resync.
   uint32_t resync_quiet_until_ms_{0};
+  bool resync_active_{false};        // a post-timeout quiet window is running (until resync_quiet_until_ms_)
   uint32_t poll_interval_ms_{2000};  // fast tier (dynamic attrs)
   uint32_t reply_timeout_ms_{500};   // wait for a 0x0D reply before timing out the transaction
 

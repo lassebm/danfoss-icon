@@ -132,6 +132,19 @@ int main() {
            "attr_value_size: u16, schedule block, unknown");
   }
 
+  // deadline_reached: wrap-safe millis() comparison, including across the 2^32 rollover.
+  {
+    expect(!deadline_reached(1000, 1500) && deadline_reached(1500, 1500) && deadline_reached(1501, 1500),
+           "deadline_reached: before / at / after");
+    uint32_t start = 0xFFFFFF00u;     // 256 ms before rollover
+    uint32_t deadline = start + 500;  // wraps to 0x000000F4
+    expect(!deadline_reached(start, deadline), "deadline_reached: not reached just before rollover");
+    expect(!deadline_reached(0xFFFFFFFFu, deadline), "deadline_reached: not reached at 0xFFFFFFFF");
+    expect(!deadline_reached(0x000000F3u, deadline), "deadline_reached: not reached 1 ms early after wrap");
+    expect(deadline_reached(0x000000F4u, deadline) && deadline_reached(0x00001000u, deadline),
+           "deadline_reached: reached after wrap");
+  }
+
   printf(fails ? "\n%d FAIL(s)\n" : "\nall passed\n", fails);
   return fails ? 1 : 0;
 }
