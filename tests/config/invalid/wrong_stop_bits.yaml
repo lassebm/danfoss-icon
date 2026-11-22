@@ -1,0 +1,13 @@
+# expect-error: Component danfoss_icon requires 1 stop bits
+packages:
+  base: !include ../base.yaml
+
+uart:
+  id: controller_uart
+  tx_pin: GPIO3
+  rx_pin: GPIO4
+  baud_rate: 115200
+  stop_bits: 2
+
+danfoss_icon:
+  uart_id: controller_uart

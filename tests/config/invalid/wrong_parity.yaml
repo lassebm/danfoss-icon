@@ -1,0 +1,13 @@
+# expect-error: Component danfoss_icon requires parity NONE
+packages:
+  base: !include ../base.yaml
+
+uart:
+  id: controller_uart
+  tx_pin: GPIO3
+  rx_pin: GPIO4
+  baud_rate: 115200
+  parity: EVEN
+
+danfoss_icon:
+  uart_id: controller_uart

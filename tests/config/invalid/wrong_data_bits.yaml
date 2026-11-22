@@ -1,0 +1,13 @@
+# expect-error: Component danfoss_icon requires 8 data bits
+packages:
+  base: !include ../base.yaml
+
+uart:
+  id: controller_uart
+  tx_pin: GPIO3
+  rx_pin: GPIO4
+  baud_rate: 115200
+  data_bits: 7
+
+danfoss_icon:
+  uart_id: controller_uart

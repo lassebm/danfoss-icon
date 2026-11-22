@@ -35,6 +35,7 @@ from esphome.const import (
 # which groups them as a distinct device in Home Assistant (and lets it be area-assigned).
 Device = cg.esphome_ns.class_("Device")
 
+DOMAIN = "danfoss_icon"
 CODEOWNERS = ["@lassebm"]
 DEPENDENCIES = ["uart"]
 # Pull in the climate/sensor base so the hub can create per-room entities without the
@@ -321,7 +322,13 @@ CONFIG_SCHEMA = (
 
 # The controller link is a fixed 115200 8N1 RS-485 bus — reject a mismatched uart at config time.
 FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
-    "danfoss_icon", baud_rate=115200, require_tx=True, require_rx=True
+    DOMAIN,
+    baud_rate=115200,
+    data_bits=8,
+    parity="NONE",
+    stop_bits=1,
+    require_tx=True,
+    require_rx=True,
 )
 
 # Schemas to fill defaults for the entity configs we build per room from the pre-declared IDs.

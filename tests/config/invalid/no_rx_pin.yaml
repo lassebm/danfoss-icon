@@ -1,0 +1,12 @@
+# expect-error: Component danfoss_icon requires uart referenced by uart_id to declare a rx_pin
+packages:
+  base: !include ../base.yaml
+
+uart:
+  id: controller_uart
+  tx_pin: GPIO3
+  rx_pin: !remove
+  baud_rate: 115200
+
+danfoss_icon:
+  uart_id: controller_uart
