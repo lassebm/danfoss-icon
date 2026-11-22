@@ -42,7 +42,12 @@ The config uses `!secret`, so create a secrets file next to it:
 ```bash
 cd esphome
 cp secrets.yaml.example secrets.yaml   # then edit in your Wi-Fi credentials
+openssl rand -base64 32                # paste the output as api_encryption_key
 ```
+
+The example encrypts the native API and OTA updates with `api_encryption_key`. Home Assistant asks
+for this key when you add the device. (The Device Builder app generates a key for a new device, so
+on that route there's nothing to add.)
 
 `secrets.yaml` is gitignored, so your credentials never get committed.
 
@@ -172,12 +177,13 @@ rooms your controller actually reports, then copy it into your config.
 
 ## 6. Home Assistant
 
-Home Assistant auto-discovers the node over the native ESPHome API; confirm/add the integration.
-Each room shows up as a **climate** entity with **Home / Away / Sleep** presets — each preset has its
-own setpoint, and the controller regulates to whichever is selected — plus the diagnostic sensors you
-enabled. A hub-level **All Rooms Mode** select (Home / Away / Sleep / Off) also appears on the node
-device and switches every room at once. Change a setpoint and confirm it takes effect on the
-thermostat — that round-trips a write to the controller.
+Home Assistant auto-discovers the node over the native ESPHome API; confirm/add the integration (and
+enter the API encryption key when asked). Each room shows up as a **climate** entity with
+**Home / Away / Sleep** presets — each preset has its own setpoint, and the controller regulates to
+whichever is selected — plus the diagnostic sensors you enabled. A hub-level **All Rooms Mode**
+select (Home / Away / Sleep / Off) also appears on the node device and switches every room at once.
+Change a setpoint and confirm it takes effect on the thermostat — that round-trips a write to the
+controller.
 
 Every room is kept in manual mode so Home Assistant owns the mode and setpoint; the controller's own
 weekly schedule is not used.

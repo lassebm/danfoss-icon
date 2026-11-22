@@ -25,11 +25,21 @@ esp32:
 
 logger:
   # level: DEBUG
+  # Keep the warnings logged until the first client connects, and replay them to the open log
+  # viewers whenever a client connects (see api: below), so a boot-time problem stays visible.
+  boot_log_buffer_size: 2048
 
 api:
+  encryption:
+    key: !secret api_encryption_key
+  on_client_connected:
+    - delay: 2s  # the client subscribes to logs just after connecting
+    - logger.replay_boot_logs:
 
 ota:
   - platform: esphome
+    # Encrypted OTA, using the api key above.
+    encryption:
 
 wifi:
   ssid: !secret wifi_ssid

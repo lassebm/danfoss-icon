@@ -40,7 +40,8 @@ the README for the full picture.
   - Extra arguments go to pytest, e.g. `script/test -k preset`.
 - Only the unit test:
   `c++ -std=c++17 -Wall -Wextra -Werror -o /tmp/dtest tests/unit/test_protocol.cpp && /tmp/dtest`.
-- Validate the example config: `cd esphome && esphome config danfoss-icon.yaml` (needs `secrets.yaml`).
+- Validate the example config: `cd esphome && esphome config danfoss-icon.yaml` (needs
+  `secrets.yaml` with a real `api_encryption_key`: `openssl rand -base64 32`).
 - Full build: `esphome compile danfoss-icon.yaml`.
 - Keep `.cpp` files that aren't firmware out of `esphome/components/`. ESPHome compiles every source
   in a component directory into the firmware.
