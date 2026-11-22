@@ -62,7 +62,6 @@ DanfossIconSensor = danfoss_icon_ns.class_(
 DanfossIconTextSensor = danfoss_icon_ns.class_(
     "DanfossIconTextSensor", text_sensor_.TextSensor, cg.Component
 )
-DanfossIconYamlButton = danfoss_icon_ns.class_("DanfossIconYamlButton", button_.Button)
 DanfossIconNumber = danfoss_icon_ns.class_(
     "DanfossIconNumber", number_.Number, cg.Component
 )
@@ -271,9 +270,7 @@ CONFIG_SCHEMA = (
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(DanfossIconHub),
-            cv.GenerateID(CONF_DISCOVER_BUTTON_ID): cv.declare_id(
-                DanfossIconYamlButton
-            ),
+            cv.GenerateID(CONF_DISCOVER_BUTTON_ID): cv.declare_id(button_.ApplyButton),
             cv.GenerateID(CONF_MODE_SELECT_ID): cv.declare_id(DanfossIconModeSelect),
             # Primary controller identity entities live on this node device. Their IDs are declared
             # here for auto-registration; each is created unless its toggle below is set false.
@@ -363,7 +360,7 @@ _GEN_TEXT_SCHEMA = text_sensor_.text_sensor_schema(
     DanfossIconTextSensor, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
 ).extend(cv.COMPONENT_SCHEMA)
 _GEN_BUTTON_SCHEMA = button_.button_schema(
-    DanfossIconYamlButton, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+    button_.ApplyButton, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
 )
 # "All Rooms Mode" select. Options must include "Mixed" (a read-only aggregate the component may
 # publish when rooms differ); selecting it is a no-op. Order of the first four matches the mode codes
@@ -541,8 +538,10 @@ async def to_code(config):
         bcfg = _GEN_BUTTON_SCHEMA(
             {CONF_ID: config[CONF_DISCOVER_BUTTON_ID], CONF_NAME: "Discover Config"}
         )
-        btn = await button_.new_button(bcfg)
-        cg.add(btn.set_parent(var))
+        # On press, log a paste-ready YAML config of the discovered topology.
+        await button_.sub_buttons(bcfg, parent=var).create(
+            bcfg, None, apply="print_yaml()"
+        )
 
     cg.add(var.set_link_timeout(config[CONF_CONNECTION_TIMEOUT]))
 
