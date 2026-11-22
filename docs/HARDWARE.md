@@ -1,8 +1,8 @@
 # Hardware
 
-This describes how to build the ESP32 node that plugs into the **App** port on the
-Icon controller and speaks its protocol. The link is **full-duplex RS-485 at 115200 8-N-1** — the controller drives one
-differential pair, the node drives the other.
+This describes how to build the ESP32 node that plugs into the **App** port on the Icon controller
+and speaks its protocol. The link is **full-duplex RS-485 at 115200 8-N-1** — the controller drives
+one differential pair, the node drives the other.
 
 <p align="center">
   <img src="images/assembled-node.webp" alt="An assembled node — an ESP32-C3 wired to two RS-485 transceiver modules and an RJ45 breakout" width="480"><br>
@@ -81,7 +81,8 @@ Power and ground (see the bridging note above):
 ```
 
 The UART pins (GPIO3 TX / GPIO4 RX) are configurable in YAML; the ESP32-C3 routes UART through its
-GPIO matrix, so any free pins work. Avoid the strapping pins (GPIO2, 8, 9) and the USB pins (18, 19).
+GPIO matrix, so any free pins work. Avoid the strapping pins (GPIO2, 8, 9) and the USB pins
+(18, 19).
 
 ## ⚠️ Power safety — do **not** back-feed +5 V and USB at the same time
 

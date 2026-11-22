@@ -54,8 +54,8 @@ Update every value marked `// MEASURE` in `enclosure.scad`, especially:
 - ESP32-C3 & RS-485: **long edge** (runs along the wall, Y), **short edge** (= standing height),
   PCB thickness
 - `conn_clear` — how far the header + seated dupont connector + wire bend stick out from one PCB
-  face (~20 mm here). Two boards face inward from opposite walls, so this drives the enclosure **width**
-  (`inner_x = 2 × (wall_slack + board_t_eff + conn_clear) + mid_gap`).
+  face (~20 mm here). Two boards face inward from opposite walls, so this drives the enclosure
+  **width** (`inner_x = 2 × (wall_slack + board_t_eff + conn_clear) + mid_gap`).
 - RJ45 breakout: board L×W (`rj_l`/`rj_w`), the jack **window** W×H, plus `rj_jack_d` (how far
   the jack housing reaches in from the wall) and `rj_h` (floor to top of the housing) — the lid
   hold-down tab lands on the housing top using these two.
@@ -68,8 +68,8 @@ The enclosure comes out long and narrow: length = RJ45 zone + (ESP32 + RS-485) e
 Different boards, a single full-duplex transceiver, extra ventilation, a USB-C cutout, a DIN-rail
 clip — the model is meant to be changed. Two ways in:
 
-- **By hand:** open [`enclosure.scad`](enclosure.scad) in OpenSCAD, edit the named variables at the top
-  (start with everything marked `// MEASURE`), press F5 to preview, then re-export (below).
+- **By hand:** open [`enclosure.scad`](enclosure.scad) in OpenSCAD, edit the named variables at the
+  top (start with everything marked `// MEASURE`), press F5 to preview, then re-export (below).
 - **With AI:** the whole model is a single, commented, plain-text `.scad` file — a good fit for an
   AI coding assistant. Paste `enclosure.scad` in (or point a tool like Claude Code at this folder),
   describe your parts and what you want changed ("I'm using a DevKitM-1 and one SN65HVD71
@@ -109,6 +109,7 @@ openscad -o lid.stl  -D 'part="lid";'  enclosure.scad
   standoff with `esp_tab_off` / `rs_tab_off` (distance wall → tab) and size with `tab_w/t/h`; toggle
   with `board_tabs`. For the central cable room widen `mid_gap`, or tune `wall_slack` for the wall
   gap.
-- **Ventilation:** `vent_w` / `vent_gap` set the lid slot pitch; set `lid_vents = false` to seal it up.
+- **Ventilation:** `vent_w` / `vent_gap` set the lid slot pitch; set `lid_vents = false` to
+  seal it up.
 - **Mounting ears:** `mount_ears` toggles them; `mount_hole_d` sets the screw size, `mount_ext` /
   `mount_ear_w` / `mount_inset` the shape and spacing, `mount_gusset` the brace height.

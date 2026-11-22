@@ -61,7 +61,8 @@ controller's built-in weekly schedule is not used).
 - **Two** half-duplex auto-direction RS-485 transceiver modules (used as a full-duplex pair)
 - An RJ45 breakout + patch cable to the controller's **App** port
 
-Full bill of materials, pinout, wiring, and power-safety notes: **[docs/HARDWARE.md](docs/HARDWARE.md)**.
+Full bill of materials, pinout, wiring, and power-safety notes:
+**[docs/HARDWARE.md](docs/HARDWARE.md)**.
 
 ## Quick start
 

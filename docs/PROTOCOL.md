@@ -54,7 +54,8 @@ response  01 [len] 01 [cmd] [status]  [value …]                       [crc_lo]
 - `0x01` — fixed frame-type byte.
 - `cmd` — command byte (see [command set](#command-set)).
 - `idx` (command only) — device/room index.
-- `status` (response only) — `0x00` = OK; non-zero = rejected (see [response status codes](#response-status-codes)).
+- `status` (response only) — `0x00` = OK; non-zero = rejected (see
+  [response status codes](#response-status-codes)).
 - `counts` (command only) — read count in the high nibble ("n2"), write count in the low ("n1").
 - `attr_id …` (command only) — (n1 + n2) × uint16, **big-endian**.
 - `value …` — the write payload (after the id list), or the value a response returns.
@@ -70,9 +71,9 @@ response  01 [len] 01 [cmd] [status]  [value …]                       [crc_lo]
 | **`0x0D`** | controller → node | **response**: `[status=00][value…]`, matched to the command by order |
 | `0x30` / `0x32` / `0x34` | node → controller | firmware-update sub-protocol (arm / data block / verify) |
 
-The `0x30`/`0x32`/`0x34` commands are how the *original* App Module flashes the controller's firmware
-over this same link. **This project never sends them** — it only reads and writes attributes, and
-cannot flash the controller.
+The `0x30`/`0x32`/`0x34` commands are how the *original* App Module flashes the controller's
+firmware over this same link. **This project never sends them** — it only reads and writes
+attributes, and cannot flash the controller.
 
 ## Response status codes
 

@@ -52,7 +52,8 @@ the README for the full picture.
 
 Mirrors upstream ESPHome's toolchain. The configs (`.clang-format`, `.yamllint`, and the ruff
 sections of `pyproject.toml`) are copies of upstream's, and the tool versions are pinned to
-upstream's. **Run these before committing.** There is no CI to catch misses:
+upstream's. **Run these before committing.** CI (`.github/workflows/ci.yml`) runs the same checks
+plus `script/test --all`, but catching misses locally is faster:
 
 - **C++** — `uvx --from clang-format==23.1.3 clang-format -i esphome/components/danfoss_icon/*.h esphome/components/danfoss_icon/*.cpp tests/unit/*.cpp`
 - **Python** — `uvx ruff@0.17.5 format . && uvx ruff@0.17.5 check .`
@@ -114,6 +115,7 @@ When bringing the component up to a new ESPHome release (or fixing a break cause
     and adopt the changes.
   - Re-run the formatters and linters. `script/lint-upstream` follows the ESPHome pin by itself, so
     a new release can bring new convention checks.
+- Bump the GitHub Actions in `.github/workflows/ci.yml` to their latest major versions.
 - Verify with a full `esphome compile` (check for warnings or deprecations from the component), the
   test suite (`script/test --all`), and the linters.
 
