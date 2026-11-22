@@ -1,0 +1,9 @@
+# expect-error: value must be at most 15
+packages:
+  base: !include ../base.yaml
+
+danfoss_icon:
+  uart_id: controller_uart
+  rooms:
+    - number: 16
+      name: "Too Far"

@@ -15,6 +15,9 @@ the README for the full picture.
 - `esphome/danfoss-icon.yaml` — the example / bring-up config. `secrets.yaml` is gitignored; copy
   `secrets.yaml.example`.
 - `docs/` — public HARDWARE / PROTOCOL / INSTALL docs.
+- `tests/` — the test suite (see Build & test): `unit/` (C++ against `protocol.h`), `config/`
+  (`esphome config` fixtures), `e2e/` (host build + simulated controller), and the pytest drivers.
+  `script/test` runs it.
 - `.clang-format` / `pyproject.toml` / `.yamllint` — root tooling configs mirroring upstream ESPHome
   (see Formatting & linting).
 - `reverse-engineering/` — **gitignored, local-only.** Firmware dumps, Ghidra projects, captures,
@@ -22,10 +25,27 @@ the README for the full picture.
 
 ## Build & test
 
-- Host protocol test (no hardware needed):
-  `cd esphome/components/danfoss_icon && c++ -std=c++17 -o /tmp/dtest test_protocol.cpp && /tmp/dtest`
+- **Test suite (no hardware needed):** `script/test`. It needs `uv` and a C++ compiler, and pins its
+  Python deps (ESPHome included) in `tests/requirements.txt`. It runs:
+  - `tests/unit/*.cpp`: host C++ tests of `protocol.h` (framing, CRC, slicing).
+  - `tests/config/`: `esphome config` on fixtures. `valid/` must pass; each `invalid/` file must
+    fail with the message on its `# expect-error:` first line.
+  - `tests/e2e/`: the real component built for ESPHome's `host` platform, its UART a pseudo-terminal
+    driven by a simulated controller (`danfoss_sim.py`), checked over the native API
+    (`aioesphomeapi`). The simulator models docs/PROTOCOL.md (its empty-slot replies follow the
+    component's discovery code), so it catches regressions in the component, not protocol
+    misunderstandings. Hardware still has the final say.
+  - `script/test --all` also compiles the example config for the ESP32-C3 and fails on compiler
+    warnings in the component. It's slow the first time while the toolchain downloads.
+  - Extra arguments go to pytest, e.g. `script/test -k preset`.
+- Only the unit test:
+  `c++ -std=c++17 -Wall -Wextra -Werror -o /tmp/dtest tests/unit/test_protocol.cpp && /tmp/dtest`.
 - Validate the example config: `cd esphome && esphome config danfoss-icon.yaml` (needs `secrets.yaml`).
 - Full build: `esphome compile danfoss-icon.yaml`.
+- Keep `.cpp` files that aren't firmware out of `esphome/components/`. ESPHome compiles every source
+  in a component directory into the firmware.
+- When you change behaviour, add or extend an e2e test. When you add a config option or a validation
+  rule, add a config fixture.
 
 ## Formatting & linting
 
@@ -33,13 +53,13 @@ Mirrors upstream ESPHome's toolchain. The configs (`.clang-format`, `.yamllint`,
 sections of `pyproject.toml`) are copies of upstream's, and the tool versions are pinned to
 upstream's. **Run these before committing.** There is no CI to catch misses:
 
-- **C++** — `uvx --from clang-format==23.1.3 clang-format -i esphome/components/danfoss_icon/*.h esphome/components/danfoss_icon/*.cpp`
+- **C++** — `uvx --from clang-format==23.1.3 clang-format -i esphome/components/danfoss_icon/*.h esphome/components/danfoss_icon/*.cpp tests/unit/*.cpp`
 - **Python** — `uvx ruff@0.17.5 format . && uvx ruff@0.17.5 check .`
 - **YAML** — `uvx yamllint@1.38.0 .`
 
 Use these pinned versions, not whatever is installed locally or the latest release. A newer tool can
 stabilize a lint rule or reformat code, which changes results without any change here. After
-touching `protocol.h`, also re-run the host protocol test above.
+touching `protocol.h`, also re-run the test suite (`script/test`).
 
 If a linter flags something new, check upstream's config before changing code. Upstream may already
 ignore the rule. Sync the config rather than working around it.
@@ -88,10 +108,10 @@ When bringing the component up to a new ESPHome release (or fixing a break cause
     and adopt the changes.
   - Re-run the formatters and linters.
 - Verify with a full `esphome compile` (check for warnings or deprecations from the component), the
-  host protocol test, and the linters.
+  test suite (`script/test --all`), and the linters.
 
 ## Don't
 
 - Commit `secrets.yaml`, the `.esphome/` build cache, or anything under `reverse-engineering/`.
 - Change the hardware-validated protocol/transaction logic without a clear reason — it works against
-  real hardware. Prefer additive changes; run the host protocol test after touching `protocol.h`.
+  real hardware. Prefer additive changes, and run the test suite after touching it.

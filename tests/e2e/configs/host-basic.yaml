@@ -1,0 +1,46 @@
+# Host-platform build for the end-to-end tests: the firmware runs natively and its UART is a
+# pseudo-terminal whose other end is the simulated controller (tests/e2e/danfoss_sim.py).
+esphome:
+  name: danfoss-icon-test
+  friendly_name: "Danfoss Icon Test"
+  devices:
+    - id: dev_kitchen
+      name: "Kitchen"
+      relation: child
+
+host:
+
+logger:
+  level: DEBUG
+
+api:
+  port: ${api_port}
+
+external_components:
+  - source:
+      type: local
+      path: ../../../esphome/components
+
+uart:
+  id: controller_uart
+  port: ${uart_port}
+  baud_rate: 115200
+
+danfoss_icon:
+  uart_id: controller_uart
+  poll_interval: 500ms
+  reply_timeout: 200ms
+  connection_timeout: 3s
+  rooms:
+    - number: 1
+      name: "Kitchen"
+      device_id: dev_kitchen
+    - number: 2
+      name: "Bedroom"
+      floor: true
+    - number: 1
+      controller: 2
+      name: "Attic"
+  secondary_controllers:
+    - number: 2
+      name: "Rail 2"

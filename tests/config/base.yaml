@@ -1,0 +1,21 @@
+# Shared base for the config-validation fixtures (pulled in via `packages:`).
+esphome:
+  name: danfoss-icon-config-test
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: ../../../esphome/components
+
+uart:
+  id: controller_uart
+  tx_pin: GPIO3
+  rx_pin: GPIO4
+  baud_rate: 115200

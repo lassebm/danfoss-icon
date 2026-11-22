@@ -1,0 +1,46 @@
+packages:
+  base: !include ../base.yaml
+
+esphome:
+  devices:
+    - id: dev_room
+      name: "Room"
+      relation: child
+    - id: dev_secondary
+      name: "Secondary"
+      relation: via
+
+danfoss_icon:
+  uart_id: controller_uart
+  poll_interval: 5s
+  reply_timeout: 300ms
+  connection_timeout: 30s
+  all_rooms_mode: false
+  discover_button: false
+  serial: false
+  rooms:
+    - number: 1
+      name: "Room"
+      device_id: dev_room
+      floor: true
+    - number: 15
+      controller: 3
+      name: "Far Room"
+      battery: false
+      model: false
+      firmware: false
+      outputs: false
+      fault: false
+      room_temperature: false
+      setpoint: false
+      setpoint_limits: false
+  secondary_controllers:
+    - number: 2
+      name: "Secondary"
+      device_id: dev_secondary
+    - number: 3
+      name: "Third"
+      firmware: false
+      hardware_version: false
+      software_version: false
+      fault: false

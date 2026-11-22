@@ -5,8 +5,9 @@ cable. This is the **"Cumulus"** attribute protocol — the same attribute model
 original App Module, and the Danfoss cloud all share.
 
 You don't need any of this to *use* the project — it's here for the curious and for contributors.
-The implementation lives in [`esphome/components/danfoss_icon/protocol.h`](../esphome/components/danfoss_icon/protocol.h),
-with a host-side unit test in `test_protocol.cpp`.
+The implementation lives in
+[`esphome/components/danfoss_icon/protocol.h`](../esphome/components/danfoss_icon/protocol.h), with
+a host-side unit test in [`tests/unit/test_protocol.cpp`](../tests/unit/test_protocol.cpp).
 
 > **Why you'll see "master" elsewhere.** This doc — like the rest of the project (README,
 > config, entities) — calls the device the **controller**. Danfoss's own firmware and

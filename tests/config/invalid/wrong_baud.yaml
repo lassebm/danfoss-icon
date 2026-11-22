@@ -1,0 +1,12 @@
+# expect-error: Component danfoss_icon requires baud rate 115200
+packages:
+  base: !include ../base.yaml
+
+uart:
+  id: controller_uart
+  tx_pin: GPIO3
+  rx_pin: GPIO4
+  baud_rate: 9600
+
+danfoss_icon:
+  uart_id: controller_uart

@@ -1,0 +1,10 @@
+# expect-error: Couldn't find ID 'dev_nowhere'
+packages:
+  base: !include ../base.yaml
+
+danfoss_icon:
+  uart_id: controller_uart
+  rooms:
+    - number: 1
+      name: "Room"
+      device_id: dev_nowhere
