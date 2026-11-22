@@ -6,28 +6,25 @@ namespace danfoss_icon {
 
 static const char *const TAG = "danfoss_icon.select";
 
-// Index = the mode code active_mode()/set_preset_mode() use: 0=Home, 1=Away, 2=Sleep, 3=Off.
-static const char *const MODE_NAMES[] = {"Home", "Away", "Sleep", "Off"};
-static const char *const MIXED = "Mixed";
+// Index = the mode code active_mode()/set_preset_mode() use: 0=Home, 1=Away, 2=Sleep, 3=Off. The
+// read-only "Mixed" aggregate is the option after them.
+static const size_t MODE_OFF = 3;
+static const size_t MIXED = 4;
 
-void DanfossIconModeSelect::control(const std::string &value) {
-  int sel = -1;
-  for (int i = 0; i < 4; i++)
-    if (value == MODE_NAMES[i])
-      sel = i;
-  if (sel < 0)
-    return;  // "Mixed" (or anything unexpected) is a read-only aggregate — ignore as a command
+void DanfossIconModeSelect::control(size_t index) {
+  if (index > MODE_OFF)
+    return;  // "Mixed" is a read-only aggregate — ignore it as a command
   for (auto *c : this->climates_) {
-    if (sel == 3)
+    if (index == MODE_OFF)
       c->set_off();
     else
-      c->set_preset_mode((uint8_t) sel);  // 0=Home / 1=Away / 2=Sleep
+      c->set_preset_mode((uint8_t) index);  // 0=Home / 1=Away / 2=Sleep
   }
   // Optimistic: set_off/set_preset_mode update each climate synchronously, so loop() will agree.
-  this->publish_state(value);
-  this->last_published_ = value;
+  this->publish_state(index);
+  this->last_published_ = index;
   this->published_ = true;
-  ESP_LOGD(TAG, "all rooms -> %s", value.c_str());
+  ESP_LOGD(TAG, "all rooms -> %s", this->option_at(index));
 }
 
 void DanfossIconModeSelect::loop() {
@@ -39,12 +36,12 @@ void DanfossIconModeSelect::loop() {
       agg = -1;  // rooms disagree
       break;
     }
-  std::string s = agg < 0 ? MIXED : MODE_NAMES[agg];
-  if (this->published_ && s == this->last_published_)
+  size_t index = agg < 0 ? MIXED : (size_t) agg;
+  if (this->published_ && index == this->last_published_)
     return;  // publish only on change — loop() runs every tick
-  this->last_published_ = s;
+  this->last_published_ = index;
   this->published_ = true;
-  this->publish_state(s);
+  this->publish_state(index);
 }
 
 void DanfossIconModeSelect::dump_config() {
