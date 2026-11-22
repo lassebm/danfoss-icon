@@ -235,7 +235,11 @@ inline std::string format_output_channels(uint16_t bits) {
     if (bits & (1 << b)) {
       if (!s.empty())
         s += ", ";
-      s += "#" + std::to_string(b + 1);
+      int ch = b + 1;  // 1..16: at most two digits, appended by hand to avoid a heap-allocating helper
+      s += '#';
+      if (ch >= 10)
+        s += (char) ('0' + ch / 10);
+      s += (char) ('0' + ch % 10);
     }
   return s.empty() ? "none" : s;
 }

@@ -1,16 +1,9 @@
 import esphome.codegen as cg
 from esphome.components import sensor
 import esphome.config_validation as cv
-from esphome.const import CONF_TYPE
+from esphome.const import CONF_ATTRIBUTE, CONF_INDEX, CONF_TYPE
 
-from . import (
-    CONF_ATTRIBUTE,
-    CONF_DANFOSS_ICON_ID,
-    CONF_INDEX,
-    DanfossIconHub,
-    DanfossIconSensor,
-    DiSensorDecode,
-)
+from . import CONF_DANFOSS_ICON_ID, DanfossIconHub, DanfossIconSensor, DiSensorDecode
 
 DEPENDENCIES = ["danfoss_icon"]
 

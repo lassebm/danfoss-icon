@@ -57,6 +57,11 @@ upstream's. **Run these before committing.** There is no CI to catch misses:
 - **C++** — `uvx --from clang-format==23.1.3 clang-format -i esphome/components/danfoss_icon/*.h esphome/components/danfoss_icon/*.cpp tests/unit/*.cpp`
 - **Python** — `uvx ruff@0.17.5 format . && uvx ruff@0.17.5 check .`
 - **YAML** — `uvx yamllint@1.38.0 .`
+- **ESPHome conventions** — `script/lint-upstream`: upstream's own custom lint
+  (`script/ci-custom.py`: `DOMAIN`, `CONF_*` constants from `esphome.const`, log tags, braces around
+  log calls, no `ESP_LOG*` in headers, ...) at the ESPHome version pinned in
+  `tests/requirements.txt`. It needs `uv` and network access the first time (the script is cached
+  under `tests/.build/`). A line that must stay as it is gets a `NOLINT` comment, as upstream does.
 
 Use these pinned versions, not whatever is installed locally or the latest release. A newer tool can
 stabilize a lint rule or reformat code, which changes results without any change here. After
@@ -107,7 +112,8 @@ When bringing the component up to a new ESPHome release (or fixing a break cause
     `requirements_dev.txt` (clang-format, yamllint).
   - Diff `.clang-format`, `.yamllint`, and the ruff sections of `pyproject.toml` against upstream's
     and adopt the changes.
-  - Re-run the formatters and linters.
+  - Re-run the formatters and linters. `script/lint-upstream` follows the ESPHome pin by itself, so
+    a new release can bring new convention checks.
 - Verify with a full `esphome compile` (check for warnings or deprecations from the component), the
   test suite (`script/test --all`), and the linters.
 

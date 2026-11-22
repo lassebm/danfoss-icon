@@ -6,7 +6,7 @@
 namespace esphome {
 namespace danfoss_icon {
 
-static const char *const TAG = "danfoss_icon.text_sensor";
+ESPHOME_LOG_TAG(TAG, "danfoss_icon.text_sensor");
 
 void DanfossIconTextSensor::setup() {
   this->parent_->add_listener(this);

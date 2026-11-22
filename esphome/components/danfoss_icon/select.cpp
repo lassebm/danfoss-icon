@@ -4,7 +4,7 @@
 namespace esphome {
 namespace danfoss_icon {
 
-static const char *const TAG = "danfoss_icon.select";
+ESPHOME_LOG_TAG(TAG, "danfoss_icon.select");
 
 // Index = the mode code active_mode()/set_preset_mode() use: 0=Home, 1=Away, 2=Sleep, 3=Off. The
 // read-only "Mixed" aggregate is the option after them.

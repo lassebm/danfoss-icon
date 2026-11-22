@@ -1,15 +1,16 @@
 import esphome.codegen as cg
 from esphome.components import number
 import esphome.config_validation as cv
-from esphome.const import CONF_MAX_VALUE, CONF_MIN_VALUE, CONF_STEP, UNIT_CELSIUS
-
-from . import (
+from esphome.const import (
     CONF_ATTRIBUTE,
-    CONF_DANFOSS_ICON_ID,
     CONF_INDEX,
-    DanfossIconHub,
-    DanfossIconNumber,
+    CONF_MAX_VALUE,
+    CONF_MIN_VALUE,
+    CONF_STEP,
+    UNIT_CELSIUS,
 )
+
+from . import CONF_DANFOSS_ICON_ID, DanfossIconHub, DanfossIconNumber
 
 DEPENDENCIES = ["danfoss_icon"]
 

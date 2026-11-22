@@ -9,7 +9,7 @@
 namespace esphome {
 namespace danfoss_icon {
 
-static const char *const TAG = "danfoss_icon";
+ESPHOME_LOG_TAG(TAG, "danfoss_icon");
 
 // Two poll tiers: FAST = live values at poll_interval_ (e.g. the climate's temp/setpoint/state, and
 // floor temp for floor-regulated rooms); SLOW = slowly-changing identity/state at 60 s (model, fw,
@@ -133,8 +133,9 @@ void DanfossIconHub::loop() {
 
   // Drain any pending paste-ready YAML a few lines per loop (see print_yaml): logging it all at once
   // would block one loop long enough to trip the slow-loop watchdog, especially over the API link.
-  for (int i = 0; i < 5 && this->yaml_idx_ < this->yaml_pending_.size(); i++)
+  for (int i = 0; i < 5 && this->yaml_idx_ < this->yaml_pending_.size(); i++) {
     ESP_LOGI(TAG, "%s", this->yaml_pending_[this->yaml_idx_++].c_str());
+  }
   if (this->yaml_idx_ > 0 && this->yaml_idx_ >= this->yaml_pending_.size()) {
     this->yaml_pending_.clear();
     this->yaml_idx_ = 0;
@@ -165,10 +166,11 @@ void DanfossIconHub::pump_rx_() {
 
   while (!this->rx_buf_.empty()) {
     FrameScan r = scan_frame(this->rx_buf_.data(), this->rx_buf_.size());
-    if (r.found)
+    if (r.found) {
       this->handle_frame_(this->rx_buf_.data() + r.start, r.len);
-    else if (r.bad_crc)
+    } else if (r.bad_crc) {
       ESP_LOGW(TAG, "bad CRC, len=%u — resyncing", (unsigned) r.len);
+    }
     if (r.consumed == 0)
       break;
     this->rx_buf_.erase(this->rx_buf_.begin(), this->rx_buf_.begin() + r.consumed);
@@ -222,9 +224,10 @@ void DanfossIconHub::handle_frame_(const uint8_t *f, size_t len) {
 
   bool disc = this->in_flight_.discovery;
   if (status != DI_STATUS_OK) {
-    if (!disc)  // a discovery probe of an absent/unsupported slot — skip quietly
+    if (!disc) {  // a discovery probe of an absent/unsupported slot — skip quietly
       ESP_LOGW(TAG, "read %s idx=0x%02X status=0x%02X (%s)", this->in_flight_.tag, this->in_flight_.idx, status,
                status_name(status));
+    }
   } else if (disc) {
     bool present = this->log_discovery_(this->in_flight_.idx, this->in_flight_.attrs, val, vlen);
     if (present && this->in_flight_.idx >= 0x01 && this->in_flight_.idx <= 0x03)
@@ -527,8 +530,9 @@ void DanfossIconHub::dump_config() {
     ESP_LOGCONFIG(TAG, "  Discovery: (pending — probe runs at boot)");
   } else {
     ESP_LOGCONFIG(TAG, "  Discovered inventory (%u):", (unsigned) this->disc_inventory_.size());
-    for (const auto &line : this->disc_inventory_)
+    for (const auto &line : this->disc_inventory_) {
       ESP_LOGCONFIG(TAG, "    %s", line.c_str());
+    }
   }
 }
 

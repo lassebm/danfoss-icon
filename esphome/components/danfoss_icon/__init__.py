@@ -1,6 +1,6 @@
 # Terminology: this component uses PRIMARY / SECONDARY CONTROLLER throughout (see Topology below).
-# Danfoss's own firmware/docs call these the "master controller" and "slave" rails — we don't;
-# don't reintroduce master/slave into the code.
+# Danfoss's own firmware/docs call these the "master controller" and "slave" rails — we don't;  NOLINT
+# don't reintroduce master/slave into the code.  NOLINT
 import esphome.codegen as cg
 
 # Aliased to avoid the same-named submodules (sensor.py / text_sensor.py / a future
@@ -15,11 +15,15 @@ from esphome.components import (
     text_sensor as text_sensor_,
     uart,
 )
+from esphome.components.const import CONF_CLIMATE_ID
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_DEVICE_ID,
     CONF_ID,
+    CONF_MODEL,
     CONF_NAME,
+    CONF_NUMBER,
+    CONF_OUTPUTS,
     DEVICE_CLASS_BATTERY,
     DEVICE_CLASS_CONNECTIVITY,
     DEVICE_CLASS_PROBLEM,
@@ -77,8 +81,6 @@ DiSensorDecode = danfoss_icon_ns.enum("DiSensorDecode")
 DiTextDecode = danfoss_icon_ns.enum("DiTextDecode")
 
 CONF_DANFOSS_ICON_ID = "danfoss_icon_id"
-CONF_INDEX = "index"
-CONF_ATTRIBUTE = "attribute"
 
 # --- User-facing option names ---
 # Hub-level
@@ -92,15 +94,12 @@ CONF_DISCOVER_BUTTON = "discover_button"
 # Per-room / per-controller fields and entity toggles
 # A room's controller (rail position): 1 = primary, 2/3 = secondary
 CONF_CONTROLLER = "controller"
-CONF_NUMBER = "number"
 CONF_BATTERY = "battery"
-CONF_MODEL = "model"
 CONF_FIRMWARE = "firmware"
-CONF_HW_VERSION = "hardware_version"
-CONF_SW_VERSION = "software_version"
+CONF_HARDWARE_VERSION = "hardware_version"
+CONF_SOFTWARE_VERSION = "software_version"
 CONF_SERIAL = "serial"
 CONF_FLOOR = "floor"
-CONF_OUTPUTS = "outputs"
 CONF_ROOM_TEMPERATURE = "room_temperature"
 CONF_SETPOINT = "setpoint"
 # Editable per-room setpoint min/max (0x0507/0x0508)
@@ -109,7 +108,6 @@ CONF_FAULT = "fault"
 
 # --- Generated entity IDs ---
 # Per room
-CONF_CLIMATE_ID = "climate_id"
 CONF_BATTERY_ID = "battery_id"
 CONF_MODEL_ID = "model_id"
 CONF_FIRMWARE_ID = "firmware_id"
@@ -258,8 +256,8 @@ SECONDARY_SCHEMA = cv.Schema(
         cv.Required(CONF_NAME): cv.string,
         cv.Optional(CONF_DEVICE_ID): cv.use_id(Device),
         cv.Optional(CONF_FIRMWARE, default=True): cv.boolean,
-        cv.Optional(CONF_HW_VERSION, default=True): cv.boolean,
-        cv.Optional(CONF_SW_VERSION, default=True): cv.boolean,
+        cv.Optional(CONF_HARDWARE_VERSION, default=True): cv.boolean,
+        cv.Optional(CONF_SOFTWARE_VERSION, default=True): cv.boolean,
         # System fault from the rail's 0x03F0 error code high-byte flags: expansion/radio/command/
         # primary-controller/secondary-1/secondary-2 missing, Pt1000 short/open, plus output error.
         cv.Optional(CONF_FAULT, default=True): cv.boolean,
@@ -287,8 +285,8 @@ CONFIG_SCHEMA = (
             # both the Fault text and the Problem alarm. Connection has no toggle — link health is
             # core to the integration, so it is always created.
             cv.Optional(CONF_FIRMWARE, default=True): cv.boolean,
-            cv.Optional(CONF_HW_VERSION, default=True): cv.boolean,
-            cv.Optional(CONF_SW_VERSION, default=True): cv.boolean,
+            cv.Optional(CONF_HARDWARE_VERSION, default=True): cv.boolean,
+            cv.Optional(CONF_SOFTWARE_VERSION, default=True): cv.boolean,
             cv.Optional(CONF_SERIAL, default=True): cv.boolean,
             cv.Optional(CONF_FAULT, default=True): cv.boolean,
             cv.Optional(CONF_DISCOVER_BUTTON, default=True): cv.boolean,
@@ -671,7 +669,7 @@ async def to_code(config):
             CONTROLLER_FIRMWARE_ATTR,
             DiTextDecode.DI_TEXT_VERSTR,
         )
-    if config[CONF_HW_VERSION]:
+    if config[CONF_HARDWARE_VERSION]:
         await _new_text(
             var,
             config[CONF_CTRL_HW_ID],
@@ -680,7 +678,7 @@ async def to_code(config):
             CONTROLLER_REVISION_ATTR,
             DiTextDecode.DI_TEXT_HWVER,
         )
-    if config[CONF_SW_VERSION]:
+    if config[CONF_SOFTWARE_VERSION]:
         await _new_text(
             var,
             config[CONF_CTRL_SW_ID],
@@ -729,7 +727,7 @@ async def to_code(config):
                 DiTextDecode.DI_TEXT_VERSTR,
                 dev,
             )
-        if sec[CONF_HW_VERSION]:
+        if sec[CONF_HARDWARE_VERSION]:
             await _new_text(
                 var,
                 sec[CONF_SEC_HW_ID],
@@ -739,7 +737,7 @@ async def to_code(config):
                 DiTextDecode.DI_TEXT_HWVER,
                 dev,
             )
-        if sec[CONF_SW_VERSION]:
+        if sec[CONF_SOFTWARE_VERSION]:
             await _new_text(
                 var,
                 sec[CONF_SEC_SW_ID],
