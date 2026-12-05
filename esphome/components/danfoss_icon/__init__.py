@@ -115,6 +115,7 @@ CONF_ROOMTEMP_ID = "roomtemp_id"
 CONF_FLOOR_ID = "floor_id"
 CONF_FLOOR_MODE_ID = "floor_mode_id"
 CONF_OUTPUTS_ID = "outputs_id"
+CONF_ROOM_CONTROLLER_ID = "room_controller_id"
 CONF_SETPOINT_ID = "setpoint_id"
 CONF_SETPOINT_MIN_ID = "setpoint_min_id"
 CONF_SETPOINT_MAX_ID = "setpoint_max_id"
@@ -202,6 +203,7 @@ ROOM_SCHEMA = cv.Schema(
         cv.GenerateID(CONF_MODEL_ID): cv.declare_id(DanfossIconTextSensor),
         cv.GenerateID(CONF_FIRMWARE_ID): cv.declare_id(DanfossIconTextSensor),
         cv.GenerateID(CONF_OUTPUTS_ID): cv.declare_id(DanfossIconTextSensor),
+        cv.GenerateID(CONF_ROOM_CONTROLLER_ID): cv.declare_id(text_sensor_.TextSensor),
         cv.GenerateID(CONF_ROOM_FAULT_ID): cv.declare_id(DanfossIconTextSensor),
         cv.GenerateID(CONF_ROOM_PROBLEM_ID): cv.declare_id(DanfossIconProblem),
         # Floor feature set (floor: true)
@@ -357,6 +359,11 @@ _GEN_SETPOINT_SCHEMA = sensor_.sensor_schema(
 _GEN_TEXT_SCHEMA = text_sensor_.text_sensor_schema(
     DanfossIconTextSensor, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
 ).extend(cv.COMPONENT_SCHEMA)
+# Room "Controller": a plain core TextSensor, not a Component — its state is fixed by the config, so
+# it is published once at setup and never polled.
+_GEN_ROOM_CONTROLLER_SCHEMA = text_sensor_.text_sensor_schema(
+    entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+)
 _GEN_BUTTON_SCHEMA = button_.button_schema(
     button_.ApplyButton, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
 )
@@ -478,6 +485,17 @@ async def _new_room_setpoint(room, name, device_id, clim):
     cg.add(clim.set_setpoint_sensor(var))
 
 
+async def _new_room_controller(room, name, device_id):
+    # Which controller (rail position 1..3) the room is on. Output channels are numbered per
+    # controller, so with more than one controller a room's Outputs ("#1, #3") only identify the
+    # actuators together with this. Fixed by the config: published once, here.
+    cfg = _GEN_ROOM_CONTROLLER_SCHEMA(
+        _cfg(room[CONF_ROOM_CONTROLLER_ID], name, device_id)
+    )
+    var = await text_sensor_.new_text_sensor(cfg)
+    cg.add(var.publish_state(str(room[CONF_CONTROLLER])))
+
+
 async def _new_room_floor(hub, room, name, device_id):
     cfg = _GEN_TEMP_SCHEMA(_cfg(room[CONF_FLOOR_ID], name, device_id))
     var = await sensor_.new_sensor(cfg)
@@ -542,6 +560,13 @@ async def to_code(config):
         )
 
     cg.add(var.set_link_timeout(config[CONF_CONNECTION_TIMEOUT]))
+
+    # A system with more than one controller gets a per-room Controller sensor (see
+    # _new_room_controller). On the common single-controller system it would always read "1", so it
+    # is left out there.
+    multi_controller = bool(config[CONF_SECONDARY_CONTROLLERS]) or any(
+        room[CONF_CONTROLLER] != 1 for room in config[CONF_ROOMS]
+    )
 
     room_climates = []  # climates registered with the hub-level All Rooms Mode select
     for room in config[CONF_ROOMS]:
@@ -610,6 +635,8 @@ async def to_code(config):
             # group (0x1020); register the other two so the whole union is polled.
             cg.add(var.add_slow_attr(idx, ROOM_OUTPUTS_MED_ATTR))
             cg.add(var.add_slow_attr(idx, ROOM_OUTPUTS_FAST_ATTR))
+        if multi_controller:
+            await _new_room_controller(room, f"{prefix}Controller", dev)
         if room[CONF_FAULT]:
             await _new_room_fault(var, room, prefix, dev)
         # Floor feature set — only when a floor sensor is fitted (floor: true). Per the thermostat

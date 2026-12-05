@@ -140,6 +140,12 @@ is always created; the toggles above hide the rest if you don't want them.
 | `battery`, `model`, `firmware`, `outputs` | `true` | which diagnostic entities to create |
 | `fault` | `true` | room Fault text **and** Problem alarm |
 
+When the config has `secondary_controllers:` or a room with `controller: 2` / `3`, every room also
+gets a **Controller** sensor (`1` for the primary, `2` / `3` for a secondary). Output channels are
+numbered per controller, so a room's Outputs (`#1, #3`) identify its actuators only together with
+its controller. The sensor has no option of its own, and a single-controller system does not get
+it.
+
 Room Temperature and Setpoint duplicate what the climate already shows, on purpose: Home Assistant
 keeps long-term history for sensors but not for climate entities. Room Temperature is the *air*
 reading, which in Floor mode the climate replaces with the floor probe.

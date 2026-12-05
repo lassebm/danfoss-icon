@@ -256,6 +256,10 @@ async def test_secondary_controller_room_is_addressed_by_rail(node, sim: IconSim
     await node.wait_for("attic", close(15.5), attr="current_temperature")
     await node.wait_for("attic_room_temperature", close(15.5))
     await node.wait_for("rail_2_firmware_version", "6.10")
+    # With more than one controller, every room says which one it is on.
+    await node.wait_for("attic_controller", "2")
+    await node.wait_for("bedroom_controller", "1")
+    await node.wait_for("kitchen/controller", "1")
     # Room 1 on controller 2 is a different thermostat from room 1 on controller 1.
     await node.wait_for("kitchen/room_temperature", close(22.25))
     node.climate("attic", target_temperature=18.5)

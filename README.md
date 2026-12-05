@@ -49,7 +49,8 @@ controller's built-in weekly schedule is not used).
   link status
 - **Fault rollup** — a Home Assistant "problem" alarm on every room and controller, ready for area
   cards and automations
-- **Multi-controller** — a primary plus up to two linked secondary controllers (45 rooms total)
+- **Multi-controller** — a primary plus up to two linked secondary controllers (45 rooms total),
+  with each room reporting which controller it is on
 - **Home Assistant sub-devices** — each room can group as its own device, area-assignable
 - **Auto-discovery helper** — a button that logs a ready-to-paste config block for your system
 
@@ -69,6 +70,14 @@ Full bill of materials, pinout, wiring, and power-safety notes:
 1. Build the hardware — **[docs/HARDWARE.md](docs/HARDWARE.md)**
 2. Flash and configure ESPHome — **[docs/INSTALL.md](docs/INSTALL.md)**
 3. The rooms appear in Home Assistant as climate entities
+
+## Dashboard card
+
+The rooms work with any Home Assistant card. For a view of the whole system at once — every room's
+temperature, setpoint, preset and heating state, the controllers' outputs, and any faults or low
+batteries — there is a companion card,
+**[danfoss-icon-card](https://github.com/lassebm/danfoss-icon-card)**, installed through the Home
+Assistant Marketplace (Home Assistant 2026.11 or later).
 
 ## Compatibility
 
@@ -116,6 +125,7 @@ this repository.
 | **[docs/INSTALL.md](docs/INSTALL.md)** | Flashing, configuration, bring-up, and Home Assistant |
 | **[docs/PROTOCOL.md](docs/PROTOCOL.md)** | The wire protocol, for the curious or for contributors |
 | **[enclosure/](enclosure/)** | A parametric, 3D-printable enclosure — the author's build, ready to adapt |
+| **[danfoss-icon-card](https://github.com/lassebm/danfoss-icon-card)** | The companion Home Assistant dashboard card (separate repository) |
 
 ## Safety & disclaimer
 

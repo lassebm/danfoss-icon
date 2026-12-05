@@ -9,6 +9,10 @@ An ESPHome external component (`esphome/components/danfoss_icon/`) that imperson
 Icon App Module on the controller's RJ45 RS-485 link and exposes the rooms to Home Assistant. See
 the README for the full picture.
 
+A companion Home Assistant dashboard card lives in its own repo,
+[danfoss-icon-card](https://github.com/lassebm/danfoss-icon-card). It presents the entities this
+component creates and depends on how they are named (see Conventions).
+
 ## Layout
 
 - `esphome/components/danfoss_icon/` — the component (C++ runtime + Python codegen).
@@ -92,6 +96,16 @@ ignore the rule. Sync the config rather than working around it.
 - **ESPHome codegen:** declare child-entity IDs in the schema via
   `cv.GenerateID(...): cv.declare_id(...)`; core component imports are aliased (`sensor as sensor_`,
   …) because the same-named submodules shadow them.
+- **Entity names and state text are an interface.** The companion dashboard card
+  ([danfoss-icon-card](https://github.com/lassebm/danfoss-icon-card), a separate repo) has no other
+  way to tell the entities apart, so it finds them by the entity ids Home Assistant derives from the
+  names assigned in `__init__.py` (`Battery`, `Floor`, `Floor Sensor Mode`, `Room Temperature`,
+  `Fault`, `Problem`, `Outputs`, `Controller`, `All Rooms Mode`, `Connection`) and reads some state
+  text (`OK`, the `Floor` mode, the `#1, #3` outputs format, the `1`–`3` controller number, the All
+  Rooms Mode options). It also relies on how entities are named and grouped (`<room> <Name>` on the
+  node; bare names on a room's sub-device) and on the climate presets, modes and action. The full
+  list is in the card's AGENTS.md. Changing any of this breaks the card for existing users: avoid
+  it, and when it is needed, change the card's `src/discovery.ts` in step.
 - Otherwise, match the style of the surrounding code and docs.
 
 ## Keeping up with ESPHome releases
