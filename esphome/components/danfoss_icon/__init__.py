@@ -15,7 +15,11 @@ from esphome.components import (
     text_sensor as text_sensor_,
     uart,
 )
-from esphome.components.const import CONF_CLIMATE_ID
+from esphome.components.const import (
+    CONF_CLIMATE_ID,
+    CONF_FIRMWARE,
+    CONF_HARDWARE_VERSION,
+)
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_DEVICE_ID,
@@ -95,8 +99,6 @@ CONF_DISCOVER_BUTTON = "discover_button"
 # A room's controller (rail position): 1 = primary, 2/3 = secondary
 CONF_CONTROLLER = "controller"
 CONF_BATTERY = "battery"
-CONF_FIRMWARE = "firmware"
-CONF_HARDWARE_VERSION = "hardware_version"
 CONF_SOFTWARE_VERSION = "software_version"
 CONF_SERIAL = "serial"
 CONF_FLOOR = "floor"

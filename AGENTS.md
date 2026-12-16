@@ -59,8 +59,8 @@ sections of `pyproject.toml`) are copies of upstream's, and the tool versions ar
 upstream's. **Run these before committing.** CI (`.github/workflows/ci.yml`) runs the same checks
 plus `script/test --all`, but catching misses locally is faster:
 
-- **C++** — `uvx --from clang-format==23.1.3 clang-format -i esphome/components/danfoss_icon/*.h esphome/components/danfoss_icon/*.cpp tests/unit/*.cpp`
-- **Python** — `uvx ruff@0.17.5 format . && uvx ruff@0.17.5 check .`
+- **C++** — `uvx --from clang-format==23.1.5 clang-format -i esphome/components/danfoss_icon/*.h esphome/components/danfoss_icon/*.cpp tests/unit/*.cpp`
+- **Python** — `uvx ruff@0.17.7 format . && uvx ruff@0.17.7 check .`
 - **YAML** — `uvx yamllint@1.38.0 .`
 - **ESPHome conventions** — `script/lint-upstream`: upstream's own custom lint
   (`script/ci-custom.py`: `DOMAIN`, `CONF_*` constants from `esphome.const`, log tags, braces around
