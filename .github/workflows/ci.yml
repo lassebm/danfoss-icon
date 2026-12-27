@@ -32,12 +32,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - name: Cache ESPHome toolchains and builds
+      # Not the ESP32 build (tests/.build/compile): it records the path of the ninja in uv's
+      # temporary environment, which is gone in the next run.
+      - name: Cache ESPHome toolchains and host builds
         uses: actions/cache@v6
         with:
           path: |
             ~/.platformio
-            tests/.build
             tests/e2e/configs/.esphome
           key: esphome-${{ hashFiles('tests/requirements.txt') }}
       - name: Test suite

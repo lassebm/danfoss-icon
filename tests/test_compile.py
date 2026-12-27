@@ -36,7 +36,7 @@ def test_compile_example() -> None:
     if not link.exists():
         link.symlink_to(REPO / "esphome" / "components")
     # Drop our components' cached objects so they're recompiled and their warnings show up in this
-    # run (an incremental build skips up-to-date files, and CI restores a cached build).
+    # run (an incremental build skips up-to-date files).
     for d in COMPONENT_DIRS:
         for obj in (work / ".esphome" / "build").glob(
             f"**/esphome/components/{d}/*.o*"
