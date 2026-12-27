@@ -33,6 +33,7 @@ danfoss_icon:
       fault: false
       room_temperature: false
       setpoint: false
+      heating_demand: false
       setpoint_limits: false
   secondary_controllers:
     - number: 2
@@ -44,3 +45,10 @@ danfoss_icon:
       hardware_version: false
       software_version: false
       fault: false
+  register_trace:
+    - index: 0x04
+      attributes: 0x030C
+    - index: 0x8B
+      attributes: [0x110C, 0x110E]
+      interval: 30s
+      sensors: true

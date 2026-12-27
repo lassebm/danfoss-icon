@@ -22,12 +22,16 @@ from esphome.components.const import (
 )
 import esphome.config_validation as cv
 from esphome.const import (
+    CONF_ATTRIBUTE,
     CONF_DEVICE_ID,
     CONF_ID,
+    CONF_INDEX,
+    CONF_INTERVAL,
     CONF_MODEL,
     CONF_NAME,
     CONF_NUMBER,
     CONF_OUTPUTS,
+    CONF_SENSORS,
     DEVICE_CLASS_BATTERY,
     DEVICE_CLASS_CONNECTIVITY,
     DEVICE_CLASS_PROBLEM,
@@ -77,10 +81,10 @@ DanfossIconNumber = danfoss_icon_ns.class_(
 DanfossIconModeSelect = danfoss_icon_ns.class_(
     "DanfossIconModeSelect", select_.Select, cg.Component
 )
-# Problem rollup binary (device_class problem) over a room/controller 0x03F0 — see status.h.
-DanfossIconProblem = danfoss_icon_ns.class_(
-    "DanfossIconProblem", binary_sensor_.BinarySensor, cg.Component
-)
+# Not an entity: decodes a room's or controller's faults and feeds its Problem and Fault — see status.h.
+DanfossIconFaults = danfoss_icon_ns.class_("DanfossIconFaults", cg.Component)
+# Not an entity: reads a room's actuator outputs and feeds its Heating Demand and its faults.
+DanfossIconRoomOutputs = danfoss_icon_ns.class_("DanfossIconRoomOutputs", cg.Component)
 DiSensorDecode = danfoss_icon_ns.enum("DiSensorDecode")
 DiTextDecode = danfoss_icon_ns.enum("DiTextDecode")
 
@@ -95,6 +99,8 @@ CONF_REPLY_TIMEOUT = "reply_timeout"
 CONF_CONNECTION_TIMEOUT = "connection_timeout"
 CONF_ALL_ROOMS_MODE = "all_rooms_mode"
 CONF_DISCOVER_BUTTON = "discover_button"
+CONF_REGISTER_TRACE = "register_trace"
+CONF_ATTRIBUTES = "attributes"
 # Per-room / per-controller fields and entity toggles
 # A room's controller (rail position): 1 = primary, 2/3 = secondary
 CONF_CONTROLLER = "controller"
@@ -104,6 +110,7 @@ CONF_SERIAL = "serial"
 CONF_FLOOR = "floor"
 CONF_ROOM_TEMPERATURE = "room_temperature"
 CONF_SETPOINT = "setpoint"
+CONF_HEATING_DEMAND = "heating_demand"
 # Editable per-room setpoint min/max (0x0507/0x0508)
 CONF_SETPOINT_LIMITS = "setpoint_limits"
 CONF_FAULT = "fault"
@@ -119,12 +126,15 @@ CONF_FLOOR_MODE_ID = "floor_mode_id"
 CONF_OUTPUTS_ID = "outputs_id"
 CONF_ROOM_CONTROLLER_ID = "room_controller_id"
 CONF_SETPOINT_ID = "setpoint_id"
+CONF_HEATING_DEMAND_ID = "heating_demand_id"
 CONF_SETPOINT_MIN_ID = "setpoint_min_id"
 CONF_SETPOINT_MAX_ID = "setpoint_max_id"
 CONF_FLOOR_MIN_ID = "floor_min_id"
 CONF_FLOOR_MAX_ID = "floor_max_id"
 CONF_ROOM_FAULT_ID = "room_fault_id"
 CONF_ROOM_PROBLEM_ID = "room_problem_id"
+CONF_ROOM_FAULTS_ID = "room_faults_id"
+CONF_ROOM_OUTPUTS_ID = "room_outputs_id"
 # Primary controller (= this node device) identity entity IDs.
 CONF_CTRL_FW_ID = "ctrl_fw_id"
 CONF_CTRL_HW_ID = "ctrl_hw_id"
@@ -133,16 +143,20 @@ CONF_CTRL_SERIAL_ID = "ctrl_serial_id"
 CONF_CTRL_CONN_ID = "ctrl_conn_id"
 CONF_CTRL_FAULT_ID = "ctrl_fault_id"
 CONF_CTRL_PROBLEM_ID = "ctrl_problem_id"
+CONF_CTRL_FAULTS_ID = "ctrl_faults_id"
 # Secondary controller identity entity IDs.
 CONF_SEC_FW_ID = "sec_fw_id"
 CONF_SEC_HW_ID = "sec_hw_id"
 CONF_SEC_SW_ID = "sec_sw_id"
 CONF_SEC_FAULT_ID = "sec_fault_id"
 CONF_SEC_PROBLEM_ID = "sec_problem_id"
+CONF_SEC_FAULTS_ID = "sec_faults_id"
 # Helper button
 CONF_DISCOVER_BUTTON_ID = "discover_button_id"
 # Hub-level "All Rooms Mode" select
 CONF_MODE_SELECT_ID = "mode_select_id"
+# Register trace
+CONF_TRACE_SENSOR_ID = "trace_sensor_id"
 
 # Topology: up to 3 controllers on the bus (1 primary + up to 2 secondary controllers), 15 rooms
 # each. A room is addressed by controller (rail position 1..3) + number 1..15; the flat wire index
@@ -170,7 +184,6 @@ ROOM_FLOOR_MAX_ATTR = 0x050D  # floor temperature upper (overheat) clamp limit
 ROOM_OUTPUTS_ATTR = 0x1020  # output bitmap, SLOW group
 ROOM_OUTPUTS_MED_ATTR = 0x1021  # output bitmap, MEDIUM group
 ROOM_OUTPUTS_FAST_ATTR = 0x1022  # output bitmap, FAST group
-ROOM_ERRORCODE_ATTR = 0x03F0  # fault/error-code bitmask
 CONTROLLER_REVISION_ATTR = 0x0015  # hardware + software revision (u16 each)
 CONTROLLER_FIRMWARE_ATTR = 0x007F  # firmware version string
 # The GLOBAL idx0 identity (serial 0x0016, etc.) describes only the PRIMARY controller (the one the
@@ -178,6 +191,7 @@ CONTROLLER_FIRMWARE_ATTR = 0x007F  # firmware version string
 # So serial is a primary-controller entity, read from idx0 (polled only when the Serial entity is on).
 GLOBAL_IDX = 0x00  # global / system identity slot
 SYSTEM_SERIAL_ATTR = 0x0016  # controller serial number
+LOCAL_IDX = 0x8B  # the primary controller's own data; the highest index it answers
 
 
 def _room_index(room):
@@ -194,9 +208,10 @@ ROOM_SCHEMA = cv.Schema(
     {
         # Control
         cv.GenerateID(CONF_CLIMATE_ID): cv.declare_id(DanfossIconClimate),
-        # Live readings — sensor mirrors of the climate's current/target
+        # Live readings — sensor mirrors of the climate's current/target, and the heating demand
         cv.GenerateID(CONF_ROOMTEMP_ID): cv.declare_id(DanfossIconSensor),
         cv.GenerateID(CONF_SETPOINT_ID): cv.declare_id(sensor_.Sensor),
+        cv.GenerateID(CONF_HEATING_DEMAND_ID): cv.declare_id(sensor_.Sensor),
         # Config (editable numbers)
         cv.GenerateID(CONF_SETPOINT_MIN_ID): cv.declare_id(DanfossIconNumber),
         cv.GenerateID(CONF_SETPOINT_MAX_ID): cv.declare_id(DanfossIconNumber),
@@ -206,13 +221,16 @@ ROOM_SCHEMA = cv.Schema(
         cv.GenerateID(CONF_FIRMWARE_ID): cv.declare_id(DanfossIconTextSensor),
         cv.GenerateID(CONF_OUTPUTS_ID): cv.declare_id(DanfossIconTextSensor),
         cv.GenerateID(CONF_ROOM_CONTROLLER_ID): cv.declare_id(text_sensor_.TextSensor),
-        cv.GenerateID(CONF_ROOM_FAULT_ID): cv.declare_id(DanfossIconTextSensor),
-        cv.GenerateID(CONF_ROOM_PROBLEM_ID): cv.declare_id(DanfossIconProblem),
+        cv.GenerateID(CONF_ROOM_FAULT_ID): cv.declare_id(text_sensor_.TextSensor),
+        cv.GenerateID(CONF_ROOM_PROBLEM_ID): cv.declare_id(binary_sensor_.BinarySensor),
         # Floor feature set (floor: true)
         cv.GenerateID(CONF_FLOOR_ID): cv.declare_id(DanfossIconSensor),
         cv.GenerateID(CONF_FLOOR_MODE_ID): cv.declare_id(DanfossIconTextSensor),
         cv.GenerateID(CONF_FLOOR_MIN_ID): cv.declare_id(DanfossIconNumber),
         cv.GenerateID(CONF_FLOOR_MAX_ID): cv.declare_id(DanfossIconNumber),
+        # Not entities: they feed Problem and Fault, and Heating Demand
+        cv.GenerateID(CONF_ROOM_FAULTS_ID): cv.declare_id(DanfossIconFaults),
+        cv.GenerateID(CONF_ROOM_OUTPUTS_ID): cv.declare_id(DanfossIconRoomOutputs),
         cv.Required(CONF_NUMBER): cv.int_range(min=1, max=15),
         cv.Required(CONF_NAME): cv.string,
         # Which controller this room is wired to (rail position): 1 = primary (this node),
@@ -227,6 +245,8 @@ ROOM_SCHEMA = cv.Schema(
         # not for climate entities. Default on.
         cv.Optional(CONF_ROOM_TEMPERATURE, default=True): cv.boolean,
         cv.Optional(CONF_SETPOINT, default=True): cv.boolean,
+        # Heating demand: how much of each cycle the controller keeps the room's actuators on, in %.
+        cv.Optional(CONF_HEATING_DEMAND, default=True): cv.boolean,
         # Editable setpoint min/max (0x0507/0x0508) as two config Number entities. These bound the
         # room's allowed setpoint (and the climate's slider range/clamp). Default on.
         cv.Optional(CONF_SETPOINT_LIMITS, default=True): cv.boolean,
@@ -234,8 +254,8 @@ ROOM_SCHEMA = cv.Schema(
         cv.Optional(CONF_MODEL, default=True): cv.boolean,
         cv.Optional(CONF_FIRMWARE, default=True): cv.boolean,
         cv.Optional(CONF_OUTPUTS, default=True): cv.boolean,
-        # Fault: decoded text of the room 0x03F0 error code — "OK" or the active fault(s)
-        # (Thermostat missing / RT touch error / Floor sensor short / Floor sensor disconnected).
+        # Problem and Fault ("OK" or the active faults): the room's own error code (thermostat missing,
+        # floor sensor short / disconnected, ...) and those of its outputs.
         cv.Optional(CONF_FAULT, default=True): cv.boolean,
         # Floor sensor fitted? Opt-in per room. Enables the floor feature set: floor temp sensor,
         # Floor Sensor Mode (0x030A: Comfort/Floor/Dual), and editable Floor Min/Max (0x050C/0x050D).
@@ -254,8 +274,9 @@ SECONDARY_SCHEMA = cv.Schema(
         cv.GenerateID(CONF_SEC_FW_ID): cv.declare_id(DanfossIconTextSensor),
         cv.GenerateID(CONF_SEC_HW_ID): cv.declare_id(DanfossIconTextSensor),
         cv.GenerateID(CONF_SEC_SW_ID): cv.declare_id(DanfossIconTextSensor),
-        cv.GenerateID(CONF_SEC_FAULT_ID): cv.declare_id(DanfossIconTextSensor),
-        cv.GenerateID(CONF_SEC_PROBLEM_ID): cv.declare_id(DanfossIconProblem),
+        cv.GenerateID(CONF_SEC_FAULT_ID): cv.declare_id(text_sensor_.TextSensor),
+        cv.GenerateID(CONF_SEC_PROBLEM_ID): cv.declare_id(binary_sensor_.BinarySensor),
+        cv.GenerateID(CONF_SEC_FAULTS_ID): cv.declare_id(DanfossIconFaults),
         cv.Required(CONF_NUMBER): cv.int_range(min=2, max=3),
         cv.Required(CONF_NAME): cv.string,
         cv.Optional(CONF_DEVICE_ID): cv.use_id(Device),
@@ -265,6 +286,30 @@ SECONDARY_SCHEMA = cv.Schema(
         # System fault from the rail's 0x03F0 error code high-byte flags: expansion/radio/command/
         # primary-controller/secondary-1/secondary-2 missing, Pt1000 short/open, plus output error.
         cv.Optional(CONF_FAULT, default=True): cv.boolean,
+    }
+)
+
+# Raw register trace — a diagnostic for exploring attributes the component doesn't decode. Each
+# attribute is read on its own at `interval` and its raw bytes are logged when they change. With
+# `sensors: true` each also becomes a numeric sensor, so Home Assistant records it. Read-only.
+TRACE_ATTRIBUTE_SCHEMA = cv.maybe_simple_value(
+    {
+        cv.GenerateID(CONF_TRACE_SENSOR_ID): cv.declare_id(sensor_.Sensor),
+        cv.Required(CONF_ATTRIBUTE): cv.hex_uint16_t,
+    },
+    key=CONF_ATTRIBUTE,
+)
+REGISTER_TRACE_SCHEMA = cv.Schema(
+    {
+        cv.Required(CONF_INDEX): cv.hex_int_range(min=0, max=LOCAL_IDX),
+        cv.Required(CONF_ATTRIBUTES): cv.All(
+            cv.ensure_list(TRACE_ATTRIBUTE_SCHEMA), cv.Length(min=1)
+        ),
+        cv.Optional(CONF_INTERVAL, default="10s"): cv.All(
+            cv.positive_time_period_milliseconds,
+            cv.Range(min=cv.TimePeriod(seconds=1)),
+        ),
+        cv.Optional(CONF_SENSORS, default=False): cv.boolean,
     }
 )
 
@@ -280,8 +325,11 @@ CONFIG_SCHEMA = (
             cv.GenerateID(CONF_CTRL_HW_ID): cv.declare_id(DanfossIconTextSensor),
             cv.GenerateID(CONF_CTRL_SW_ID): cv.declare_id(DanfossIconTextSensor),
             cv.GenerateID(CONF_CTRL_SERIAL_ID): cv.declare_id(DanfossIconTextSensor),
-            cv.GenerateID(CONF_CTRL_FAULT_ID): cv.declare_id(DanfossIconTextSensor),
-            cv.GenerateID(CONF_CTRL_PROBLEM_ID): cv.declare_id(DanfossIconProblem),
+            cv.GenerateID(CONF_CTRL_FAULT_ID): cv.declare_id(text_sensor_.TextSensor),
+            cv.GenerateID(CONF_CTRL_PROBLEM_ID): cv.declare_id(
+                binary_sensor_.BinarySensor
+            ),
+            cv.GenerateID(CONF_CTRL_FAULTS_ID): cv.declare_id(DanfossIconFaults),
             cv.GenerateID(CONF_CTRL_CONN_ID): cv.declare_id(
                 binary_sensor_.BinarySensor
             ),
@@ -313,6 +361,9 @@ CONFIG_SCHEMA = (
             # Hub-level "All Rooms Mode" select (Home/Away/Sleep/Off) that fans the chosen mode out to
             # every room. Default on; set false to omit the extra hub control.
             cv.Optional(CONF_ALL_ROOMS_MODE, default=True): cv.boolean,
+            cv.Optional(CONF_REGISTER_TRACE, default=list): cv.ensure_list(
+                REGISTER_TRACE_SCHEMA
+            ),
         }
     )
     .extend(uart.UART_DEVICE_SCHEMA)
@@ -358,6 +409,18 @@ _GEN_SETPOINT_SCHEMA = sensor_.sensor_schema(
     device_class=DEVICE_CLASS_TEMPERATURE,
     state_class=STATE_CLASS_MEASUREMENT,
 )
+# Heating Demand: a plain core sensor, fed by DanfossIconRoomOutputs.
+_GEN_DEMAND_SCHEMA = sensor_.sensor_schema(
+    unit_of_measurement=UNIT_PERCENT,
+    accuracy_decimals=0,
+    state_class=STATE_CLASS_MEASUREMENT,
+)
+# register_trace sensor: the raw value as an unsigned integer, pushed by the hub.
+_GEN_TRACE_SCHEMA = sensor_.sensor_schema(
+    accuracy_decimals=0,
+    state_class=STATE_CLASS_MEASUREMENT,
+    entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+)
 _GEN_TEXT_SCHEMA = text_sensor_.text_sensor_schema(
     DanfossIconTextSensor, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
 ).extend(cv.COMPONENT_SCHEMA)
@@ -380,14 +443,16 @@ _GEN_CONN_SCHEMA = binary_sensor_.binary_sensor_schema(
     device_class=DEVICE_CLASS_CONNECTIVITY,
     entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
 )
-# Problem = the fault alarm (any 0x03F0 fault), device_class "problem". Marked diagnostic to match
+# Problem = the fault alarm (see status.h), device_class "problem". Marked diagnostic to match
 # Battery / Connection / Fault: HA groups these under Diagnostic on the device page and leaves them
 # off the auto-generated Overview. It stays available for automations and dashboards you build.
 _GEN_PROBLEM_SCHEMA = binary_sensor_.binary_sensor_schema(
-    DanfossIconProblem,
     device_class=DEVICE_CLASS_PROBLEM,
     entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
-).extend(cv.COMPONENT_SCHEMA)
+)
+_GEN_FAULT_SCHEMA = text_sensor_.text_sensor_schema(
+    entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+)
 # Editable setpoint limit (0x0507/0x0508): a config-category temperature Number, slider 5–35 °C.
 _GEN_SETPOINT_LIMIT_SCHEMA = number_.number_schema(
     DanfossIconNumber,
@@ -487,6 +552,19 @@ async def _new_room_setpoint(room, name, device_id, clim):
     cg.add(clim.set_setpoint_sensor(var))
 
 
+async def _new_room_outputs(hub, room, prefix, device_id):
+    var = cg.new_Pvariable(room[CONF_ROOM_OUTPUTS_ID])
+    await cg.register_component(var, {})
+    cg.add(var.set_parent(hub))
+    cg.add(var.set_index(_room_index(room)))
+    if room[CONF_HEATING_DEMAND]:
+        cfg = _GEN_DEMAND_SCHEMA(
+            _cfg(room[CONF_HEATING_DEMAND_ID], f"{prefix}Heating Demand", device_id)
+        )
+        cg.add(var.set_demand_sensor(await sensor_.new_sensor(cfg)))
+    return var
+
+
 async def _new_room_controller(room, name, device_id):
     # Which controller (rail position 1..3) the room is on. Output channels are numbered per
     # controller, so with more than one controller a room's Outputs ("#1, #3") only identify the
@@ -509,30 +587,17 @@ async def _new_room_floor(hub, room, name, device_id):
     # The sensor's setup() registers 0x0304 (slow); the floor feature set upgrades it to fast.
 
 
-async def _new_room_fault(hub, room, prefix, device_id):
-    # `fault` makes two entities (Problem alarm + Fault text), both reading 0x03F0; the Fault text
-    # sensor's setup() registers the poll, which the Problem binary piggybacks on.
-    idx = _room_index(room)
-    await _new_problem(
-        hub, room[CONF_ROOM_PROBLEM_ID], f"{prefix}Problem", idx, device_id
-    )
-    cfg = _GEN_TEXT_SCHEMA(_cfg(room[CONF_ROOM_FAULT_ID], f"{prefix}Fault", device_id))
-    var = await text_sensor_.new_text_sensor(cfg)
-    await cg.register_component(var, cfg)
-    cg.add(var.set_parent(hub))
-    cg.add(var.set_index(idx))
-    cg.add(var.set_attribute(ROOM_ERRORCODE_ATTR))
-    cg.add(var.set_decode(DiTextDecode.DI_TEXT_FAULT_ROOM))
-
-
-async def _new_problem(hub, id_obj, name, index, device_id=None):
-    # device_class problem binary over 0x03F0 (hardcoded in DanfossIconProblem): the HA-visible
-    # fault alarm. Pairs with the Fault text sensor (same 0x03F0, already polled) for detail.
-    cfg = _GEN_PROBLEM_SCHEMA(_cfg(id_obj, name, device_id))
-    var = await binary_sensor_.new_binary_sensor(cfg)
-    await cg.register_component(var, cfg)
+async def _new_faults(hub, faults_id, problem_id, fault_id, index, prefix, device_id):
+    # `fault` makes two entities: Problem (the HA-visible alarm) and Fault (the text saying what).
+    var = cg.new_Pvariable(faults_id)
+    await cg.register_component(var, {})
     cg.add(var.set_parent(hub))
     cg.add(var.set_index(index))
+    cfg = _GEN_PROBLEM_SCHEMA(_cfg(problem_id, f"{prefix}Problem", device_id))
+    cg.add(var.set_problem_sensor(await binary_sensor_.new_binary_sensor(cfg)))
+    cfg = _GEN_FAULT_SCHEMA(_cfg(fault_id, f"{prefix}Fault", device_id))
+    cg.add(var.set_fault_sensor(await text_sensor_.new_text_sensor(cfg)))
+    return var
 
 
 async def _new_text(hub, id_obj, name, index, attribute, decode, device_id=None):
@@ -562,7 +627,6 @@ async def to_code(config):
         )
 
     cg.add(var.set_link_timeout(config[CONF_CONNECTION_TIMEOUT]))
-
     # A system with more than one controller gets a per-room Controller sensor (see
     # _new_room_controller). On the common single-controller system it would always read "1", so it
     # is left out there.
@@ -584,6 +648,9 @@ async def to_code(config):
             await _new_room_temp(var, room, f"{prefix}Room Temperature", dev)
         if room[CONF_SETPOINT]:
             await _new_room_setpoint(room, f"{prefix}Setpoint", dev, clim)
+        # Heating Demand, and the outputs' errors for Fault and Problem below.
+        if room[CONF_HEATING_DEMAND] or room[CONF_FAULT]:
+            outputs = await _new_room_outputs(var, room, prefix, dev)
         if room[CONF_SETPOINT_LIMITS]:
             await _new_room_setpoint_limit(
                 var,
@@ -640,7 +707,16 @@ async def to_code(config):
         if multi_controller:
             await _new_room_controller(room, f"{prefix}Controller", dev)
         if room[CONF_FAULT]:
-            await _new_room_fault(var, room, prefix, dev)
+            faults = await _new_faults(
+                var,
+                room[CONF_ROOM_FAULTS_ID],
+                room[CONF_ROOM_PROBLEM_ID],
+                room[CONF_ROOM_FAULT_ID],
+                idx,
+                prefix,
+                dev,
+            )
+            cg.add(outputs.set_faults(faults))
         # Floor feature set — only when a floor sensor is fitted (floor: true). Per the thermostat
         # guide, the floor min/max apply in Comfort and Dual modes; the mode itself is only
         # meaningful with a floor sensor, so all three entities are gated together here.
@@ -726,14 +802,14 @@ async def to_code(config):
             DiTextDecode.DI_TEXT_SERIAL,
         )
     if config[CONF_FAULT]:
-        await _new_problem(var, config[CONF_CTRL_PROBLEM_ID], "Problem", 1)
-        await _new_text(
+        await _new_faults(
             var,
+            config[CONF_CTRL_FAULTS_ID],
+            config[CONF_CTRL_PROBLEM_ID],
             config[CONF_CTRL_FAULT_ID],
-            "Fault",
             1,
-            ROOM_ERRORCODE_ATTR,
-            DiTextDecode.DI_TEXT_FAULT_RAIL,
+            "",
+            None,
         )
     ccfg = _GEN_CONN_SCHEMA(_cfg(config[CONF_CTRL_CONN_ID], "Connection", None))
     conn = await binary_sensor_.new_binary_sensor(ccfg)
@@ -777,15 +853,26 @@ async def to_code(config):
                 dev,
             )
         if sec[CONF_FAULT]:
-            await _new_problem(
-                var, sec[CONF_SEC_PROBLEM_ID], f"{prefix}Problem", idx, dev
-            )
-            await _new_text(
+            await _new_faults(
                 var,
+                sec[CONF_SEC_FAULTS_ID],
+                sec[CONF_SEC_PROBLEM_ID],
                 sec[CONF_SEC_FAULT_ID],
-                f"{prefix}Fault",
                 idx,
-                ROOM_ERRORCODE_ATTR,
-                DiTextDecode.DI_TEXT_FAULT_RAIL,
+                prefix,
                 dev,
+            )
+
+    for trace in config[CONF_REGISTER_TRACE]:
+        for attr in trace[CONF_ATTRIBUTES]:
+            sens = cg.nullptr
+            if trace[CONF_SENSORS]:
+                name = f"Trace {trace[CONF_INDEX]:02X} {attr[CONF_ATTRIBUTE]:04X}"
+                sens = await sensor_.new_sensor(
+                    _GEN_TRACE_SCHEMA(_cfg(attr[CONF_TRACE_SENSOR_ID], name, None))
+                )
+            cg.add(
+                var.add_trace(
+                    trace[CONF_INDEX], attr[CONF_ATTRIBUTE], trace[CONF_INTERVAL], sens
+                )
             )

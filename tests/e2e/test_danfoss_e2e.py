@@ -8,7 +8,7 @@ import re
 import time
 
 from aioesphomeapi import ClimateMode, ClimatePreset
-from danfoss_sim import IconSim, room_idx, temp, u16
+from danfoss_sim import LOCAL_IDX, IconSim, output_idx, room_idx, temp, u16
 import pytest
 
 pytestmark = pytest.mark.asyncio
@@ -160,7 +160,7 @@ async def test_rejected_write_is_logged(node, sim: IconSim):
     await node.wait_for("kitchen/setpoint_min", close(5.0))
     node.number("kitchen/setpoint_min", 12.0)
     await node.wait_log(
-        "write idx=0x31 attr=0x0507 rejected status=0x04 (value out of range)"
+        "write idx=0x31 attr=0x0507 rejected status=0x14 (value out of range)"
     )
     assert sim.get(K, 0x0507) == temp(5.0)
 
@@ -317,6 +317,105 @@ async def test_write_to_read_only_attribute_is_rejected(node, sim: IconSim):
     await node.wait_for("kitchen/setpoint_max", close(35.0))
     node.number("kitchen/setpoint_max", 30.0)
     await node.wait_log(
-        "write idx=0x31 attr=0x0508 rejected status=0x05 (read-only / protected)"
+        "write idx=0x31 attr=0x0508 rejected status=0x15 (read-only / protected)"
     )
     assert sim.get(K, 0x0508) == temp(35.0)
+
+
+def _outputs(sim: IconSim) -> None:
+    # Kitchen on outputs 1 (slow) and 3 (fast), with a duty each as in Dual mode; the fast one counts.
+    # Attic on output 2 of controller 2.
+    sim.set(K, 0x1020, u16(0x0001))
+    sim.set(K, 0x1022, u16(0x0004))
+    sim.set(A, 0x1020, u16(0x0002))
+    sim.set(output_idx(1), 0x030C, bytes([51]))
+    sim.set(output_idx(3), 0x030C, bytes([146]))
+    sim.set(output_idx(3), 0x03F0, u16(0x0201))
+    sim.set(output_idx(2), 0x030C, bytes([255]))  # not the Attic's: controller 1
+    sim.set(output_idx(2, controller=2), 0x030C, bytes([51]))
+    sim.set(1, 0x03F0, u16(0x0102))  # the controller's summary of the output error ...
+    sim.set(LOCAL_IDX, 0x110C, bytes([12]))  # ... and its alarm for the same
+
+
+@pytest.mark.sim_setup.with_args(_outputs)
+async def test_heating_demand_and_output_error(node, sim: IconSim):
+    await node.wait_for("kitchen/heating_demand", close(146 / 2.55), timeout=10)
+    # The room says which output failed, the controller only that one did (and not twice).
+    await node.wait_for("kitchen/fault", "No actuator detected on #3")
+    await node.wait_for("kitchen/problem", True)
+    await node.wait_for("problem", True)
+    assert node.state("fault") == "Output error"
+    await node.wait_for("attic_heating_demand", close(20.0))
+    await node.wait_for("attic_fault", "OK")
+    await node.wait_for("attic_problem", False)
+    # Follows the outputs' own poll interval (10 s).
+    sim.set(output_idx(3), 0x030C, bytes([0]))
+    await node.wait_for("kitchen/heating_demand", 0, timeout=14)
+    # Reading the controller's own index must not bring the rooms' schedule handling along.
+    assert not any(c.idx == LOCAL_IDX and 0x100B in c.attrs for c in sim.commands)
+
+
+def _cooling(sim: IconSim) -> None:
+    _outputs(sim)
+    sim.set(1, 0x107E, bytes([1]))  # controller 1 only
+
+
+@pytest.mark.sim_setup.with_args(_cooling)
+async def test_heating_demand_is_zero_while_cooling(node):
+    await node.wait_for("attic_heating_demand", close(20.0), timeout=10)
+    await node.wait_for("kitchen/heating_demand", 0)
+
+
+def _alarm(sim: IconSim) -> None:
+    sim.set(LOCAL_IDX, 0x110C, bytes([10]))
+    sim.set(K, 0x03F0, u16(0x0101))
+    sim.set(K, 0x1020, u16(0x000D))  # outputs 1, 3 and 4
+    for number, code in ((1, 0x0101), (3, 0x0201), (4, 0x0201)):
+        sim.set(output_idx(number), 0x03F0, u16(code))
+
+
+@pytest.mark.sim_setup.with_args(_alarm)
+async def test_faults_from_both_sources_are_combined(node):
+    # An alarm that no error code covers. Controller 2 is not the one that reports it.
+    await node.wait_for("fault", "Er10: Repeater missing", timeout=10)
+    await node.wait_for("problem", True)
+    await node.wait_for("rail_2_fault", "OK")
+    await node.wait_for(
+        "kitchen/fault",
+        "Thermostat missing, No actuator detected on #3, #4, Overload on #1",
+        timeout=10,
+    )
+    await node.wait_for("kitchen/problem", True)
+
+
+def _unsupported(sim: IconSim) -> None:
+    _outputs(sim)
+    sim.missing = {
+        (output_idx(1), 0x03F0),
+        (output_idx(3), 0x03F0),
+        (LOCAL_IDX, 0x110C),
+    }
+    sim.set(1, 0x03F0, u16(0))
+
+
+@pytest.mark.sim_setup.with_args(_unsupported)
+async def test_unsupported_attributes_affect_nothing_else(node):
+    await node.wait_log("read output idx=0x04 attr=0x03F0 status=0x12", timeout=10)
+    await node.wait_log("read controller idx=0x8B attr=0x110C status=0x12", timeout=10)
+    await node.wait_for("kitchen/heating_demand", close(146 / 2.55))
+    await node.wait_for("kitchen/fault", "OK")
+    await node.wait_for("fault", "OK")
+
+
+async def test_register_trace_logs_raw_changes(node, sim: IconSim):
+    # 0x04 / 0x030C is known to the simulator, 0x1015 is not (see configs/host-basic.yaml).
+    await node.wait_log("trace idx=0x04 attr=0x030C value=00")
+    await node.wait_log(
+        "trace idx=0x04 attr=0x1015 status=0x12 (attribute not found (read))"
+    )
+    sim.set(0x04, 0x030C, bytes([0x7F]))
+    await node.wait_log("trace idx=0x04 attr=0x030C value=7f")
+    await node.wait_for("trace_04_030c", 127)
+    # The unsupported attribute must not disturb normal polling.
+    sim.set(K, 0x0300, temp(23.0))
+    await node.wait_for("kitchen/room_temperature", close(23.0), timeout=4)

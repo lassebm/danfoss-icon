@@ -10,7 +10,7 @@ ESPHOME_LOG_TAG(TAG, "danfoss_icon.text_sensor");
 
 void DanfossIconTextSensor::setup() {
   this->parent_->add_listener(this);
-  if (this->idx_ >= 0x31)
+  if (is_room(this->idx_))
     this->parent_->add_room(this->idx_);
   else if (this->idx_ >= 0x01 && this->idx_ <= 0x03)
     this->parent_->add_controller(this->idx_);
@@ -103,50 +103,6 @@ void DanfossIconTextSensor::on_attr(uint8_t idx, uint16_t attr_id, const uint8_t
         out = buf;
       }
       break;
-    case DI_TEXT_FAULT_ROOM:
-    case DI_TEXT_FAULT_RAIL: {
-      // 0x03F0 error code bitmask -> comma-joined human fault list ("OK" when clear). Bits follow
-      // the controller's room/system status fault codes. Low bit 0x0001 is just the
-      // "errors present" summary, so it is ignored here.
-      if (len < 2)
-        return;
-      uint16_t v = ((uint16_t) data[0] << 8) | data[1];
-      static const struct {
-        uint16_t mask;
-        const char *name;
-      } ROOM_BITS[] = {
-          {0x0100, "Thermostat missing"},
-          {0x0200, "RT touch error"},
-          {0x0400, "Floor sensor short circuit"},
-          {0x0800, "Floor sensor disconnected"},
-      };
-      static const struct {
-        uint16_t mask;
-        const char *name;
-      } RAIL_BITS[] = {
-          {0x0100, "Expansion board missing"},        {0x0200, "Radio module missing"},
-          {0x0400, "Command module missing"},         {0x0800, "Primary controller missing"},
-          {0x1000, "Secondary controller 1 missing"}, {0x2000, "Secondary controller 2 missing"},
-          {0x4000, "Pt1000 short circuit"},           {0x8000, "Pt1000 open circuit"},
-      };
-      if (this->decode_ == DI_TEXT_FAULT_ROOM) {
-        for (auto &b : ROOM_BITS)
-          if (v & b.mask)
-            out += (out.empty() ? "" : ", ") + std::string(b.name);
-      } else {
-        // RAIL/SYSTEM faults set their high-byte bit AND the 0x0001 summary bit (expansion = 0x0101,
-        // radio = 0x0201, … Pt1000-open = 0x8001), so test for both. That avoids matching the output
-        // fault — the lone low-byte 0x0102 that does NOT set 0x0001 — which is reported separately below.
-        for (auto &b : RAIL_BITS)
-          if ((v & (b.mask | 0x0001u)) == (b.mask | 0x0001u))
-            out += (out.empty() ? "" : ", ") + std::string(b.name);
-        if (v & 0x0002)
-          out += (out.empty() ? "" : ", ") + std::string("Output error");
-      }
-      if (out.empty())
-        out = "OK";
-      break;
-    }
     case DI_TEXT_FLOOR_MODE:  // 0x030A floor-sensor mode (1 byte)
       if (len >= 1) {
         if (data[0] == 0) {

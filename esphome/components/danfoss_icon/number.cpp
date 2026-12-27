@@ -10,7 +10,7 @@ ESPHOME_LOG_TAG(TAG, "danfoss_icon.number");
 
 void DanfossIconNumber::setup() {
   this->parent_->add_listener(this);
-  if (this->idx_ >= 0x31)
+  if (is_room(this->idx_))
     this->parent_->add_room(this->idx_);
   else if (this->idx_ >= 0x01 && this->idx_ <= 0x03)
     this->parent_->add_controller(this->idx_);

@@ -1,0 +1,10 @@
+# expect-error: value must be at least 1s
+packages:
+  base: !include ../base.yaml
+
+danfoss_icon:
+  uart_id: controller_uart
+  register_trace:
+    - index: 0x04
+      attributes: [0x030C]
+      interval: 500ms

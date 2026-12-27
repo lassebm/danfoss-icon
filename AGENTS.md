@@ -82,8 +82,11 @@ ignore the rule. Sync the config rather than working around it.
   name helpers.
 - `DanfossIconHub` — owns the UART, a non-blocking single-outstanding-transaction engine, a tiered
   poll list, and a write queue. Slices each `0x0D` reply by attribute and dispatches to listeners.
-- Entities (`climate`, `sensor`, `text_sensor`, `number`, `status`) implement `DanfossIconListener`
+- Entities (`climate`, `sensor`, `text_sensor`, `number`) implement `DanfossIconListener`
   (`on_attr`) and register which rooms/attributes they need polled.
+- `status` and `outputs` are listeners too, but not entities. They combine several attributes and
+  feed plain core entities: `status` a room's or controller's Problem and Fault, `outputs` a room's
+  Heating Demand and, through `status`, its output errors.
 
 ## Conventions (keep consistent)
 
@@ -105,7 +108,8 @@ ignore the rule. Sync the config rather than working around it.
   Rooms Mode options). It also relies on how entities are named and grouped (`<room> <Name>` on the
   node; bare names on a room's sub-device) and on the climate presets, modes and action. The full
   list is in the card's AGENTS.md. Changing any of this breaks the card for existing users: avoid
-  it, and when it is needed, change the card's `src/discovery.ts` in step.
+  it, and when it is needed, change the card's `src/discovery.ts` in step. The card matches on name
+  endings, so don't let a new entity's name end in one of these (such as `Output Fault`).
 - Otherwise, match the style of the surrounding code and docs.
 
 ## Keeping up with ESPHome releases

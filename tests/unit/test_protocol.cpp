@@ -120,16 +120,33 @@ int main() {
 
   // Name helpers used in logs and entity states.
   {
-    expect(strcmp(status_name(DI_STATUS_OUT_OF_RANGE), "value out of range") == 0 &&
-               strcmp(status_name(DI_STATUS_READ_ONLY), "read-only / protected") == 0 &&
-               strcmp(status_name(0x42), "unknown") == 0,
-           "status_name: known codes and the unknown fallback");
+    expect(strcmp(status_name(0x00), "OK") == 0 && strcmp(status_name(0x01), "index out of range") == 0 &&
+               strcmp(status_name(0x14), "value out of range") == 0 &&
+               strcmp(status_name(0x35), "read-only / protected") == 0 && strcmp(status_name(0x1E), "unknown") == 0 &&
+               strcmp(status_name(0x10), "unknown") == 0,
+           "status_name: reason in the low nibble, and the unknown fallback");
+    expect(status_position(0x01) == 0 && status_position(0x14) == 1 && status_position(0x32) == 3,
+           "status_position: failing attribute's position in the high nibble");
     expect(strcmp(product_id_name(0x8030), "RTbattery Display (wireless)") == 0 && product_id_name(0x1234) == nullptr,
            "product_id_name: known id and nullptr for unknown");
     expect(product_is_wired(0x8020) && product_is_wired(0x8021) && !product_is_wired(0x8030),
            "product_is_wired: wired RT24V only");
     expect(attr_value_size(0x0300) == 2 && attr_value_size(0x1012) == 13 && attr_value_size(0xBEEF) == 0,
            "attr_value_size: u16, schedule block, unknown");
+    expect(strcmp(alarm_code_name(10), "Repeater missing") == 0 && alarm_code_name(6) == nullptr,
+           "alarm_code_name: only alarms without an error code");
+  }
+
+  // Index ranges: which class an index belongs to, and a room's controller's outputs.
+  {
+    expect(!is_room(0x30) && is_room(0x31) && is_room(0x5D) && !is_room(0x5E) && !is_room(DI_IDX_LOCAL),
+           "is_room: 0x31-0x5D");
+    expect(room_controller(0x31) == 1 && room_controller(0x3F) == 1 && room_controller(0x40) == 2 &&
+               room_controller(0x5D) == 3,
+           "room_controller: 15 rooms each");
+    expect(output_base(0x31) == 0x04 && output_base(0x3F) == 0x04 && output_base(0x40) == 0x13 &&
+               output_base(0x5D) == 0x22,
+           "output_base: first output of the room's own controller");
   }
 
   // deadline_reached: wrap-safe millis() comparison, including across the 2^32 rollover.

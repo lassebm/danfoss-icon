@@ -1,0 +1,9 @@
+# expect-error: length of value must be at least 1
+packages:
+  base: !include ../base.yaml
+
+danfoss_icon:
+  uart_id: controller_uart
+  register_trace:
+    - index: 0x04
+      attributes: []

@@ -9,7 +9,7 @@ ESPHOME_LOG_TAG(TAG, "danfoss_icon.sensor");
 
 void DanfossIconSensor::setup() {
   this->parent_->add_listener(this);
-  if (this->idx_ >= 0x31)
+  if (is_room(this->idx_))
     this->parent_->add_room(this->idx_);
   else if (this->idx_ >= 0x01 && this->idx_ <= 0x03)
     this->parent_->add_controller(this->idx_);
@@ -45,7 +45,7 @@ void DanfossIconSensor::on_attr(uint8_t idx, uint16_t attr_id, const uint8_t *da
   // Publish only on change. The framework re-emits on every publish_state() (DEBUG log + API
   // state update + HA recorder write), and fast-tier attrs poll ~every 2 s, so re-publishing an
   // unchanged value is pure churn/log-spam. Deduping is safe: ESPHome resends the stored state on
-  // each API (re)connect, so HA stays in sync. (Same guard the binary sensors in status.h use.)
+  // each API (re)connect, so HA stays in sync.
   if (this->has_state() && ((std::isnan(val) && std::isnan(this->state)) || val == this->state))
     return;
   this->publish_state(val);

@@ -41,9 +41,10 @@ controller's built-in weekly schedule is not used).
 - **Setpoint writes** from Home Assistant, range-clamped to each room's configured limits
 - **Long-term statistics** — per-room Room Temperature and Setpoint sensors, since Home Assistant
   keeps long-term history for sensors but not for climate entities
+- **Heating demand** — how much of each cycle the controller keeps a room's actuators on, in percent
 - **Floor-heating aware** — tracks the room's regulation sensor (air / floor / dual) per room
 - **Per-room diagnostics** — battery level, thermostat model & firmware, assigned actuator output
-  channels, and fault (e.g. thermostat missing, floor-sensor short / disconnected)
+  channels, and fault (e.g. thermostat missing, floor-sensor short / disconnected, output error)
 - **Per-controller diagnostics** — firmware / hardware / software versions and fault (e.g. radio
   module missing, output error, a linked controller missing); the primary also reports serial and
   link status

@@ -121,6 +121,7 @@ serial, link status, and fault appear automatically on the node's device. Add
 | `fault` | `true` | primary-controller Fault text **and** Problem alarm |
 | `rooms` | `[]` | your rooms (see below) |
 | `secondary_controllers` | `[]` | additional linked controllers (see below) |
+| `register_trace` | `[]` | log raw controller attributes (see [Register trace](#register-trace)) |
 
 The primary controller's entities live on this node device. The **Connection** (link health) sensor
 is always created; the toggles above hide the rest if you don't want them.
@@ -136,6 +137,7 @@ is always created; the toggles above hide the rest if you don't want them.
 | `floor` | `false` | room has a floor sensor → adds floor temp, floor mode, floor min/max |
 | `room_temperature` | `true` | air-temperature sensor |
 | `setpoint` | `true` | setpoint sensor |
+| `heating_demand` | `true` | Heating Demand sensor, in percent (see below) |
 | `setpoint_limits` | `true` | expose editable Setpoint Min/Max number entities |
 | `battery`, `model`, `firmware`, `outputs` | `true` | which diagnostic entities to create |
 | `fault` | `true` | room Fault text **and** Problem alarm |
@@ -150,6 +152,26 @@ Room Temperature and Setpoint duplicate what the climate already shows, on purpo
 keeps long-term history for sensors but not for climate entities. Room Temperature is the *air*
 reading, which in Floor mode the climate replaces with the floor probe.
 
+**Heating Demand** is the share of each cycle (normally 60 minutes) that the controller keeps the
+room's actuators on: at 25 %, about 15 minutes on and 45 off. The climate's heating / idle action
+shows whether they are on right now. While the controller is in cooling mode, it reads 0. In Dual
+mode (radiator and floor heating), both describe the radiator.
+
+**Problem** and **Fault** belong together, on rooms and controllers alike: Problem says that
+something is wrong, for alarms and automations, and Fault says what, or `OK`. One exception: a
+thermostat also reports `RT touch error` when its battery is low, so that alone doesn't turn
+Problem on.
+
+When an actuator output fails, the controller shows `Output error` and the room it serves says which
+one and why:
+
+- `No actuator detected on #3` — the output draws (almost) no current: the actuator is not
+  connected, or defective.
+- `Overload on #3` — the output's protection keeps tripping, e.g. on a short circuit. The controller
+  keeps the output off.
+
+The controller doesn't clear these errors by itself: after fixing the cause, power-cycle it.
+
 #### Per secondary controller (`secondary_controllers:`)
 
 A linked controller at rail position 2 or 3. It has no serial or connection sensor — those are
@@ -162,6 +184,28 @@ primary-only.
 | `device_id` | — | optional HA sub-device to group its entities under |
 | `firmware`, `hardware_version`, `software_version` | `true` | which identity sensors to create |
 | `fault` | `true` | controller Fault text **and** Problem alarm |
+
+#### Register trace
+
+A diagnostic for exploring attributes the component doesn't decode. It only reads. Each attribute is
+requested on its own, and its raw bytes are logged on the first reply and whenever they change:
+
+```yaml
+danfoss_icon:
+  register_trace:
+    - index: 0x04              # output 1 (see the device index in PROTOCOL.md)
+      attributes: [0x030C]
+      interval: 10s            # default
+      sensors: true            # also create a sensor per attribute (default: false)
+```
+
+```text
+trace idx=0x04 attr=0x030C value=7f
+```
+
+With `sensors: true`, each attribute also becomes a diagnostic sensor (`Trace 04 030C`) holding the
+raw value as an unsigned number, so Home Assistant records its history. The sensor stays unknown
+when the controller rejects the read, or when the number is too large to show exactly (above 2^24).
 
 ## 4. Install / flash
 

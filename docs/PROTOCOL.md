@@ -78,19 +78,23 @@ attributes, and cannot flash the controller.
 ## Response status codes
 
 The `status` byte of a `0x0D` reply is `0x00` on success; a non-zero value means the controller
-rejected the command. These are the codes it returns on the attribute read/write path:
+rejected the command. The **low nibble** is the reason and the **high nibble** is the position
+(counting from 1) of the attribute that failed in the request. A rejected single-attribute write
+therefore reads `0x14`, not `0x04`, and `0x32` means the third attribute of a read doesn't exist.
+The reasons on the attribute read/write path:
 
-| Status | Meaning |
+| Reason | Meaning |
 | --- | --- |
-| `0x00` | OK |
-| `0x02` | attribute not found — on a **read** (the controller has no such attribute) |
-| `0x03` | attribute not found — on a **write** |
-| `0x04` | value **out of range** (failed the attribute's min/max bounds) |
-| `0x05` | attribute is **read-only / protected** |
-| `0x07` | **length error** — the value is shorter than the attribute's size |
+| `0x0` | OK |
+| `0x1` | **index out of range** (no attribute was looked at, so the position is 0) |
+| `0x2` | attribute not found — on a **read** (the controller has no such attribute) |
+| `0x3` | attribute not found — on a **write** |
+| `0x4` | value **out of range** (failed the attribute's min/max bounds) |
+| `0x5` | attribute is **read-only / protected** |
+| `0x7` | **length error** — the value is shorter than the attribute's size |
 
-In practice the two you'll see are `0x04` (e.g. a setpoint outside the room's configured
-min/max) and `0x05` (writing an identity or diagnostic attribute). The hub logs the decoded reason
+In practice the two you'll see are `0x14` (e.g. a setpoint outside the room's configured
+min/max) and `0x15` (writing an identity or diagnostic attribute). The hub logs the decoded reason
 on a rejected read/write.
 
 ## Read
@@ -129,12 +133,13 @@ The `idx` byte of a command (shown in the frame layout above) selects which enti
 | --- | --- |
 | `0x00` | global / system identity |
 | `0x01–0x03` | controllers (rails) — primary + up to two secondary |
-| `0x04–0x30` | actuator outputs |
+| `0x04–0x30` | actuator outputs — Output *n* on controller *c* is `0x04 + (c-1)*15 + (n-1)` |
 | **`0x31–0x5D`** | **room thermostats** — Room *n* on controller *c* is `0x31 + (c-1)*15 + (n-1)` |
+| `0x8B` | the answering controller's own data (relays, alarm code) — the highest index it accepts |
 
-The **same attribute ID means different things depending on the entity class** — e.g. `0x03F0` is
-a room-fault bitmask on a room and a rail/system-fault bitmask on a controller. Always treat an
-attribute as the pair (index-class, attribute-id).
+The **same attribute ID means different things depending on the entity class** — e.g. `0x03F0` is a
+room-fault bitmask on a room, a rail/system-fault bitmask on a controller, and an error code on an
+output. Always treat an attribute as the pair (index-class, attribute-id).
 
 ## Value encoding
 
@@ -185,6 +190,9 @@ different things per class, so read each table as `(class, attribute)`.
 | `0x1013` | heating/cooling state | drives the climate **action** (heating / idle) |
 | `0x1020` / `0x1021` / `0x1022` | output-group bitmaps (slow / medium / fast) | union = which actuator channels serve the room |
 
+A thermostat counts as missing after about 90 minutes without contact. The controller then runs the
+room at a fixed emergency duty of 25 %.
+
 **Controller / rail** (idx `0x01`–`0x03`) and **global** (idx `0x00`):
 
 | Attribute | Meaning | Notes |
@@ -192,7 +200,35 @@ different things per class, so read each table as `(class, attribute)`.
 | `0x0015` | revision | hardware version in bytes `[0:1]`, software version in `[2:3]` |
 | `0x007F` | firmware version | length-prefixed ASCII |
 | `0x03F0` | error code | 16-bit fault bitmask (rail/system faults) |
+| `0x107E` | heat/cool mode | `0` heating, `1` cooling, `2` standby |
 | `0x0016` | serial number | `u32`, global idx 0 — describes the primary controller |
 
-Outputs (idx `0x04`–`0x30`) are actuator channels on the wire but aren't polled — a room's served
-channels come from its own output-group bitmaps (`0x1020`/`0x1021`/`0x1022` above).
+**Output** (idx `0x04`–`0x30`) — only the outputs named by a room's output-group bitmaps
+(`0x1020`/`0x1021`/`0x1022` above) are polled:
+
+| Attribute | Meaning | Notes |
+| --- | --- | --- |
+| `0x030C` | duty | share of the cycle the output is on, `0`–`255` = 0–100 % |
+| `0x03F0` | error code | `0` = none, `0x0201` = no actuator detected, `0x0101` = overload |
+
+The duty is what the controller's regulator asks for, and `0x1013` on the room is the switching
+that results: with a 60-minute cycle (`0x7014` on the output, in minutes), a duty of `146` (57 %)
+keeps the output on for 34 minutes.
+
+All of a room's outputs get the same duty, except in Dual mode (`0x030A` = 2). There the room's
+fastest output group (the radiator) regulates the air temperature, and the other group (the floor)
+gets a duty of its own that keeps the floor at its minimum. `0x1013` follows the fastest group.
+
+The error codes come from a test the controller runs on one output after another: it switches the
+output for 50 ms and compares the current. If that hardly changes three times in a row, nothing is
+connected (`0x0201`). If the output's protection trips instead, it tries three times and then keeps
+the output off (`0x0101`). The controller never clears a code, nor the `0x0102` it then sets in its
+own error code. Both are kept in RAM only, so a restart clears them. After `0x0201` the output is
+still switched as usual. All of this is derived from the controller's firmware and has not been
+seen on a real fault.
+
+**Controller's own data** (idx `0x8B`):
+
+| Attribute | Meaning | Notes |
+| --- | --- | --- |
+| `0x110C` | active alarm code | `0` = none, else the number on the controller's display (`6` = "Er06"). Most repeat a fault that is also in an error code (`0x03F0`) |

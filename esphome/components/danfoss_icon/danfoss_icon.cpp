@@ -1,6 +1,7 @@
 #include "danfoss_icon.h"
 #include "esphome/core/log.h"
 #include "esphome/core/helpers.h"
+#include <cmath>
 #include <cstdarg>
 #include <cstring>
 #include <cstdio>
@@ -28,8 +29,7 @@ static const size_t DISC_ROOM_N = sizeof(DISC_ROOM) / sizeof(DISC_ROOM[0]);
 
 // Topology: ≤3 controllers, 15 rooms (0x31+) and 15 outputs (0x04+) each. Controller 1 (the gateway)
 // answers for the whole linked system. Rooms are addressed directly; controller m's room base:
-static const uint8_t SLOTS_PER_CONTROLLER = 15;
-static inline uint8_t room_base(uint8_t m) { return 0x31 + (m - 1) * SLOTS_PER_CONTROLLER; }
+static inline uint8_t room_base(uint8_t m) { return DI_IDX_ROOM_FIRST + (m - 1) * DI_SLOTS_PER_CONTROLLER; }
 
 void DanfossIconHub::add_room(uint8_t idx) {
   for (uint8_t r : this->rooms_)
@@ -62,7 +62,7 @@ void DanfossIconHub::build_poll_list_() {
     if (std::find(idxs.begin(), idxs.end(), r.idx) == idxs.end())
       idxs.push_back(r.idx);
   // Per idx: one fast item (its fast attrs) at poll_interval_, one slow item (its slow attrs, minus
-  // any already fast) at 60 s. Tag is derived from the idx range (idx0 = global, 1-3 = controller).
+  // any already fast) at 60 s. Tag is derived from the idx range (see the topology in protocol.h).
   for (uint8_t idx : idxs) {
     std::vector<uint16_t> fast, slow;
     for (const auto &r : this->poll_regs_)
@@ -74,18 +74,28 @@ void DanfossIconHub::build_poll_list_() {
         slow.push_back(r.attr);
     // Poll each room's control mode (0x100B) so a room found running a schedule can be reset to manual
     // (0x100A, the preset, is fast-polled by the climate). Slow tier, de-duped like the rest.
-    if (idx >= 0x31 && std::find(fast.begin(), fast.end(), DI_ATTR_ROOM_CONTROL) == fast.end() &&
+    if (is_room(idx) && std::find(fast.begin(), fast.end(), DI_ATTR_ROOM_CONTROL) == fast.end() &&
         std::find(slow.begin(), slow.end(), DI_ATTR_ROOM_CONTROL) == slow.end())
       slow.push_back(DI_ATTR_ROOM_CONTROL);
-    const char *tag = idx == 0x00 ? "global" : (idx <= 0x03 ? "controller" : "room");
+    const char *tag = idx == 0x00 ? "global" : (is_room(idx) ? "room" : "controller");
     if (!fast.empty())
       this->poll_list_.push_back({idx, fast, tag, this->poll_interval_ms_});
     if (!slow.empty())
       this->poll_list_.push_back({idx, slow, tag, SLOW_POLL_MS});
   }
+  for (const auto &t : this->traces_)
+    this->poll_list_.push_back({t.idx, {t.attr}, "trace", t.interval_ms, 0, true});
   this->poll_list_built_ = true;
   ESP_LOGCONFIG(TAG, "Poll list built: %u item(s), %u controller(s), %u room(s)", (unsigned) this->poll_list_.size(),
                 (unsigned) this->controllers_.size(), (unsigned) this->rooms_.size());
+}
+
+void DanfossIconHub::add_poll(uint8_t idx, uint16_t attr, const char *tag, uint32_t interval_ms) {
+  const std::vector<uint16_t> attrs{attr};
+  for (const auto &it : this->poll_list_)
+    if (!it.trace && it.idx == idx && it.attrs == attrs)
+      return;
+  this->poll_list_.push_back({idx, attrs, tag, interval_ms});
 }
 
 void DanfossIconHub::build_discovery_() {
@@ -104,10 +114,10 @@ void DanfossIconHub::build_discovery_() {
 
 void DanfossIconHub::expand_discovery_for_controller_(uint8_t controller) {
   uint8_t rb = room_base(controller);
-  for (uint8_t i = 0; i < SLOTS_PER_CONTROLLER; i++)
+  for (uint8_t i = 0; i < DI_SLOTS_PER_CONTROLLER; i++)
     this->discovery_.push_back({(uint8_t) (rb + i), {DISC_ROOM, DISC_ROOM + DISC_ROOM_N}, "room"});
   ESP_LOGI(TAG, "controller %u present: probing rooms 0x%02X-0x%02X", controller, rb,
-           (unsigned) (rb + SLOTS_PER_CONTROLLER - 1));
+           (unsigned) (rb + DI_SLOTS_PER_CONTROLLER - 1));
 }
 
 void DanfossIconHub::loop() {
@@ -203,6 +213,12 @@ void DanfossIconHub::handle_frame_(const uint8_t *f, size_t len) {
   const uint8_t *val = f + 5;
   size_t vlen = (len >= 7) ? (len - 7) : 0;
 
+  if (this->in_flight_.trace) {
+    this->handle_trace_(status, val, vlen);
+    this->finish_transaction_();
+    return;
+  }
+
   if (this->in_flight_.is_write) {
     if (status != DI_STATUS_OK) {
       ESP_LOGW(TAG, "write idx=0x%02X attr=0x%04X rejected status=0x%02X (%s)", this->in_flight_.idx,
@@ -225,8 +241,8 @@ void DanfossIconHub::handle_frame_(const uint8_t *f, size_t len) {
   bool disc = this->in_flight_.discovery;
   if (status != DI_STATUS_OK) {
     if (!disc) {  // a discovery probe of an absent/unsupported slot — skip quietly
-      ESP_LOGW(TAG, "read %s idx=0x%02X status=0x%02X (%s)", this->in_flight_.tag, this->in_flight_.idx, status,
-               status_name(status));
+      ESP_LOGW(TAG, "read %s idx=0x%02X attr=0x%04X status=0x%02X (%s)", this->in_flight_.tag, this->in_flight_.idx,
+               this->failed_attr_(status), status, status_name(status));
     }
   } else if (disc) {
     bool present = this->log_discovery_(this->in_flight_.idx, this->in_flight_.attrs, val, vlen);
@@ -236,6 +252,54 @@ void DanfossIconHub::handle_frame_(const uint8_t *f, size_t len) {
     this->dispatch_read_reply_(val, vlen);
   }
   this->finish_transaction_();
+}
+
+// The attribute a non-OK status is about: the one at the reported position, else the first requested.
+uint16_t DanfossIconHub::failed_attr_(uint8_t status) const {
+  const auto &attrs = this->in_flight_.attrs;
+  if (attrs.empty())
+    return 0;
+  uint8_t pos = status_position(status);
+  return pos >= 1 && pos <= attrs.size() ? attrs[pos - 1] : attrs[0];
+}
+
+std::string DanfossIconHub::format_trace_(const TraceReg &t) {
+  char buf[112];
+  if (!t.seen) {
+    snprintf(buf, sizeof(buf), "trace idx=0x%02X attr=0x%04X (no reply yet)", t.idx, t.attr);
+  } else if (t.status != DI_STATUS_OK) {
+    snprintf(buf, sizeof(buf), "trace idx=0x%02X attr=0x%04X status=0x%02X (%s)", t.idx, t.attr, t.status,
+             status_name(t.status));
+  } else {
+    char hex[format_hex_size(32)];  // the largest attribute is 32 bytes
+    format_hex_to(hex, sizeof(hex), t.value.data(), std::min<size_t>(t.value.size(), 32));
+    snprintf(buf, sizeof(buf), "trace idx=0x%02X attr=0x%04X value=%s", t.idx, t.attr, hex);
+  }
+  return buf;
+}
+
+// Raw reply to a register_trace read. No size table is involved: the read asks for one attribute, so
+// the whole payload is its value. Logged on the first reply and then only when it changes.
+void DanfossIconHub::handle_trace_(uint8_t status, const uint8_t *val, size_t vlen) {
+  for (auto &t : this->traces_) {
+    if (t.idx != this->in_flight_.idx || t.attr != this->in_flight_.attrs[0])
+      continue;
+    if (t.seen && t.status == status && t.value.size() == vlen && std::equal(t.value.begin(), t.value.end(), val))
+      return;
+    t.seen = true;
+    t.status = status;
+    t.value.assign(val, val + vlen);
+    ESP_LOGI(TAG, "%s", format_trace_(t).c_str());
+    if (t.sensor != nullptr) {
+      // Unsigned big-endian integer; unknown when rejected or too large for a float to hold exactly.
+      uint32_t v = 0;
+      for (uint8_t b : t.value)
+        v = (v << 8) | b;
+      bool numeric = status == DI_STATUS_OK && vlen >= 1 && vlen <= 4 && v <= (1u << 24);
+      t.sensor->publish_state(numeric ? (float) v : NAN);
+    }
+    return;
+  }
 }
 
 void DanfossIconHub::dispatch_read_reply_(const uint8_t *val, size_t vlen) {
@@ -256,7 +320,7 @@ void DanfossIconHub::dispatch_read_reply_(const uint8_t *val, size_t vlen) {
     // Keep every room manual (0x100B==0) so HA owns the active setpoint and the mode (0x100A) selects
     // the Home/Away/Sleep preset directly; the controller's own weekly schedule is intentionally not
     // used. Self-healing: re-issued each slow poll until the read is 0.
-    if (this->in_flight_.idx >= 0x31 && attr == DI_ATTR_ROOM_CONTROL && sz >= 1 && p[0] != 0) {
+    if (is_room(this->in_flight_.idx) && attr == DI_ATTR_ROOM_CONTROL && sz >= 1 && p[0] != 0) {
       const uint8_t zero = 0x00;
       this->queue_write(this->in_flight_.idx, DI_ATTR_ROOM_CONTROL, &zero, 1);  // room control -> manual
       ESP_LOGI(TAG, "idx=0x%02X scheduled (0x100B=%u) -> manual", this->in_flight_.idx, p[0]);
@@ -329,7 +393,7 @@ void DanfossIconHub::send_read_(const PollItem &item, bool discovery) {
   }
   this->write_array(buf, n);
   this->flush();
-  this->in_flight_ = InFlight{false, discovery, item.idx, item.attrs, {}, item.tag};
+  this->in_flight_ = InFlight{false, discovery, item.idx, item.attrs, {}, item.tag, item.trace};
   this->state_ = TxState::WAITING;
   this->tx_time_ms_ = millis();
 }
@@ -462,7 +526,7 @@ void DanfossIconHub::print_yaml() {
     this->yaml_line_("esphome:");
     this->yaml_line_("  devices:");
     for (uint8_t idx : this->disc_rooms_) {
-      unsigned g = idx - 0x31 + 1;
+      unsigned g = idx - DI_IDX_ROOM_FIRST + 1;
       this->yaml_line_("    - id: dev_room_%u", g);
       this->yaml_line_("      name: \"Room %u\"", g);
       this->yaml_line_("      relation: child");  // a zone of this node
@@ -479,7 +543,7 @@ void DanfossIconHub::print_yaml() {
   if (!this->disc_rooms_.empty()) {
     this->yaml_line_("  rooms:");
     for (uint8_t idx : this->disc_rooms_) {
-      uint8_t rel = idx - 0x31, m = rel / 15 + 1, n = rel % 15 + 1;
+      uint8_t rel = idx - DI_IDX_ROOM_FIRST, m = room_controller(idx), n = rel % DI_SLOTS_PER_CONTROLLER + 1;
       this->yaml_line_("    - number: %u", n);
       if (m > 1)
         this->yaml_line_("      controller: %u", m);  // rail position; omitted for the primary (1)
@@ -525,6 +589,9 @@ void DanfossIconHub::dump_config() {
   ESP_LOGCONFIG(TAG, "  Poll interval: %u ms", (unsigned) this->poll_interval_ms_);
   ESP_LOGCONFIG(TAG, "  Reply timeout: %u ms", (unsigned) this->reply_timeout_ms_);
   ESP_LOGCONFIG(TAG, "  Rooms polled: %u", (unsigned) this->rooms_.size());
+  for (const auto &t : this->traces_) {
+    ESP_LOGCONFIG(TAG, "  %s", format_trace_(t).c_str());
+  }
   // Replayed on every client connect (esphome logs / HA subscribe with dump_config=true).
   if (this->disc_inventory_.empty()) {
     ESP_LOGCONFIG(TAG, "  Discovery: (pending — probe runs at boot)");

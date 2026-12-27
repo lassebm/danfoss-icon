@@ -1,0 +1,9 @@
+# expect-error: value must be at most 139
+packages:
+  base: !include ../base.yaml
+
+danfoss_icon:
+  uart_id: controller_uart
+  register_trace:
+    - index: 0x8C
+      attributes: [0x030C]

@@ -48,3 +48,8 @@ danfoss_icon:
   secondary_controllers:
     - number: 2
       name: "Rail 2"
+  register_trace:
+    - index: 0x04
+      attributes: [0x030C, 0x1015]
+      interval: 1s
+      sensors: true

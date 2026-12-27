@@ -26,7 +26,9 @@ FIXED = 0x01
 CMD_COMMAND = 0x0C
 CMD_RESPONSE = 0x0D
 
+# Reason codes: the low nibble of the status byte (see rejected()).
 STATUS_OK = 0x00
+STATUS_BAD_INDEX = 0x01
 STATUS_NOT_FOUND_READ = 0x02
 STATUS_NOT_FOUND_WRITE = 0x03
 STATUS_OUT_OF_RANGE = 0x04
@@ -45,6 +47,7 @@ ATTR_SIZES: dict[int, int] = {
     0x0300: 2,  # room temperature
     0x0304: 2,  # floor temperature
     0x030A: 1,  # floor-sensor mode
+    0x030C: 1,  # output duty
     0x030F: 1,  # battery
     0x03F0: 2,  # error code
     0x0507: 2,  # setpoint min
@@ -60,9 +63,14 @@ ATTR_SIZES: dict[int, int] = {
     0x1020: 2,  # output bitmap, slow
     0x1021: 2,  # output bitmap, medium
     0x1022: 2,  # output bitmap, fast
+    0x107E: 1,  # controller heat/cool mode
+    0x110C: 1,  # alarm code
 }
 
 ROOM_BASE = 0x31
+OUTPUT_BASE = 0x04
+LOCAL_IDX = 0x8B
+MAX_IDX = LOCAL_IDX
 
 
 def crc16_modbus(data: bytes) -> int:
@@ -85,6 +93,11 @@ def response(status: int, value: bytes = b"") -> bytes:
     return frame(bytes([CMD_RESPONSE, status]) + value)
 
 
+def rejected(reason: int, position: int = 1) -> bytes:
+    """Error reply: the failing attribute's 1-based position goes in the status' high nibble."""
+    return response((position << 4) | reason)
+
+
 def u16(v: int) -> bytes:
     return bytes([(v >> 8) & 0xFF, v & 0xFF])
 
@@ -100,6 +113,10 @@ def verstr(s: str, size: int = 6) -> bytes:
 
 def room_idx(number: int, controller: int = 1) -> int:
     return ROOM_BASE + (controller - 1) * 15 + (number - 1)
+
+
+def output_idx(number: int, controller: int = 1) -> int:
+    return OUTPUT_BASE + (controller - 1) * 15 + (number - 1)
 
 
 @dataclass
@@ -140,6 +157,8 @@ class IconSim:
     rules: dict[tuple[int, int], WriteRule] = field(default_factory=dict)
     # Every command received, in order (for assertions).
     commands: list[Command] = field(default_factory=list)
+    # (idx, attr) pairs whose read is answered as if the controller didn't have the attribute.
+    missing: set[tuple[int, int]] = field(default_factory=set)
     # Hook: return True to drop (not answer) this command, to simulate a lost reply.
     drop: Callable[[Command], bool] | None = None
     # Hook: seconds to wait before answering this command (simulates a slow/late reply).
@@ -238,15 +257,17 @@ class IconSim:
     def handle(self, cmd: Command) -> bytes:
         with self.lock:
             self.commands.append(cmd)
+            if cmd.idx > MAX_IDX:
+                return response(STATUS_BAD_INDEX)
             if cmd.is_write:
                 attr = cmd.attrs[0]
                 if attr not in ATTR_SIZES:
-                    return response(STATUS_NOT_FOUND_WRITE)
+                    return rejected(STATUS_NOT_FOUND_WRITE)
                 if len(cmd.value) < ATTR_SIZES[attr]:
-                    return response(STATUS_LENGTH)
+                    return rejected(STATUS_LENGTH)
                 rule = self.rules.get((cmd.idx, attr)) or self._limits(cmd.idx, attr)
                 if rule.read_only:
-                    return response(STATUS_READ_ONLY)
+                    return rejected(STATUS_READ_ONLY)
                 if len(cmd.value) == 2 and (
                     rule.min is not None or rule.max is not None
                 ):
@@ -254,13 +275,13 @@ class IconSim:
                     if (rule.min is not None and v < rule.min) or (
                         rule.max is not None and v > rule.max
                     ):
-                        return response(STATUS_OUT_OF_RANGE)
+                        return rejected(STATUS_OUT_OF_RANGE)
                 self.store[(cmd.idx, attr)] = bytes(cmd.value[: ATTR_SIZES[attr]])
                 return response(STATUS_OK)
             out = b""
-            for attr in cmd.attrs:
-                if attr not in ATTR_SIZES:
-                    return response(STATUS_NOT_FOUND_READ)
+            for pos, attr in enumerate(cmd.attrs, start=1):
+                if attr not in ATTR_SIZES or (cmd.idx, attr) in self.missing:
+                    return rejected(STATUS_NOT_FOUND_READ, pos)
                 out += self.store.get((cmd.idx, attr)) or self._default_value(
                     cmd.idx, attr
                 )

@@ -20,9 +20,12 @@ static const uint8_t DI_SYNC = 0x01;
 static const uint8_t DI_FIXED = 0x01;
 static const uint8_t DI_CMD_COMMAND = 0x0C;   // App Module -> controller (read/write)
 static const uint8_t DI_CMD_RESPONSE = 0x0D;  // controller -> App Module
-// 0x0D response status byte: 0x00 = OK; non-zero = the controller rejected the command (see
-// status_name()). These are the codes its attribute store-writer returns on the read/write path.
+// 0x0D response status byte: 0x00 = OK; non-zero = the controller rejected the command. The low
+// nibble is the reason (DI_STATUS_*, see status_name()); the high nibble is the 1-based position of
+// the attribute that failed in the request (see status_position()), so a rejected single-attribute
+// write reads 0x14, not 0x04. A bad index fails before any attribute is looked at: plain 0x01.
 static const uint8_t DI_STATUS_OK = 0x00;
+static const uint8_t DI_STATUS_BAD_INDEX = 0x01;        // device index out of range
 static const uint8_t DI_STATUS_NOT_FOUND_READ = 0x02;   // no descriptor for this attribute (read)
 static const uint8_t DI_STATUS_NOT_FOUND_WRITE = 0x03;  // no descriptor for this attribute (write)
 static const uint8_t DI_STATUS_OUT_OF_RANGE = 0x04;     // value outside the attribute's min/max
@@ -35,12 +38,42 @@ static const uint8_t DI_FRAME_MAX = 128;  // generous cap; observed up to ~61
 // 0x8000 = invalid / no-sensor / unconfigured sentinel for temp-class u16 values.
 static const uint16_t DI_TEMP_INVALID = 0x8000;
 
-static const uint16_t DI_ATTR_ROOM_MODE = 0x100A;       // room mode: 0=Home, 1=Away, 2=Sleep
-static const uint16_t DI_ATTR_ROOM_CONTROL = 0x100B;    // room control: 0=manual (HA owns the setpoint)
+// Topology: up to 3 controllers with 15 outputs and 15 rooms each, in consecutive index ranges, then
+// one more index for data of the controller we are wired to itself.
+static const uint8_t DI_SLOTS_PER_CONTROLLER = 15;
+static const uint8_t DI_IDX_OUTPUT_FIRST = 0x04;
+static const uint8_t DI_IDX_ROOM_FIRST = 0x31;
+static const uint8_t DI_IDX_ROOM_LAST = 0x5D;
+static const uint8_t DI_IDX_LOCAL = 0x8B;
+
+inline bool is_room(uint8_t idx) { return idx >= DI_IDX_ROOM_FIRST && idx <= DI_IDX_ROOM_LAST; }
+
+// Index of the controller that room `room_idx` belongs to.
+inline uint8_t room_controller(uint8_t room_idx) {
+  return 1 + (room_idx - DI_IDX_ROOM_FIRST) / DI_SLOTS_PER_CONTROLLER;
+}
+
+// Index of output 1 on the controller that room `room_idx` belongs to.
+inline uint8_t output_base(uint8_t room_idx) {
+  return DI_IDX_OUTPUT_FIRST + (room_idx - DI_IDX_ROOM_FIRST) / DI_SLOTS_PER_CONTROLLER * DI_SLOTS_PER_CONTROLLER;
+}
+
+// Attributes, by the class of index they belong to: room, output, controller, local; then the shared one.
 static const uint16_t DI_ATTR_SETPOINT_HOME = 0x0509;   // setpoint for the Home preset (also OFF/HEAT)
 static const uint16_t DI_ATTR_SETPOINT_AWAY = 0x050A;   // setpoint for the Away preset
 static const uint16_t DI_ATTR_SETPOINT_SLEEP = 0x050B;  // setpoint for the Sleep preset
-static const uint16_t DI_ATTR_ERROR_CODE = 0x03F0;      // room/rail fault-code bitmask
+static const uint16_t DI_ATTR_ROOM_MODE = 0x100A;       // room mode: 0=Home, 1=Away, 2=Sleep
+static const uint16_t DI_ATTR_ROOM_CONTROL = 0x100B;    // room control: 0=manual (HA owns the setpoint)
+static const uint16_t DI_ATTR_OUTPUTS_SLOW = 0x1020;    // room: its outputs, one bitmap per actuator speed
+static const uint16_t DI_ATTR_OUTPUTS_FAST = 0x1022;    // (0x1021 = medium)
+static const uint16_t DI_ATTR_OUTPUT_DUTY = 0x030C;     // output: share of the cycle it is on, 0..255
+static const uint16_t DI_ATTR_HEAT_COOL_MODE = 0x107E;  // controller: 0=heating, 1=cooling, 2=standby
+static const uint16_t DI_ATTR_ALARM_CODE = 0x110C;      // DI_IDX_LOCAL: alarm on the display, 0 = none
+static const uint16_t DI_ATTR_ERROR_CODE = 0x03F0;      // error code: a bitmask, except on an output
+
+// Error codes (0x03F0) of an actuator output. The controller tests each output by switching it briefly.
+static const uint16_t DI_OUTPUT_NO_LOAD = 0x0201;   // switching it hardly changes the current: nothing there
+static const uint16_t DI_OUTPUT_OVERLOAD = 0x0101;  // its protection keeps tripping; it is held off
 
 // True once `now` has reached `deadline`, both millis()-style uint32 timestamps. Compares the signed
 // difference, so it stays correct across the 2^32 ms (~49.7 day) rollover as long as the two are
@@ -149,6 +182,7 @@ inline size_t attr_value_size(uint16_t attr_id) {
       return 2;
     // 1-byte: enums / flags / percent
     case 0x030A:
+    case 0x030C:
     case 0x030F:
     case 0x100A:
     case 0x100B:
@@ -156,6 +190,8 @@ inline size_t attr_value_size(uint16_t attr_id) {
     case 0x1201:
     case 0x1100:
     case 0x1101:
+    case 0x107E:
+    case 0x110C:
     case 0x0005:
     case 0x007E:
     case 0x1001:
@@ -184,11 +220,16 @@ inline size_t attr_value_size(uint16_t attr_id) {
   }
 }
 
+// 1-based position (in the request) of the attribute a non-OK status is about; 0 = none.
+inline uint8_t status_position(uint8_t status) { return status >> 4; }
+
 // Human-readable reason for a 0x0D response status byte (see DI_STATUS_*); "unknown" otherwise.
 inline const char *status_name(uint8_t status) {
-  switch (status) {
-    case DI_STATUS_OK:
-      return "OK";
+  if (status == DI_STATUS_OK)
+    return "OK";
+  switch (status & 0x0F) {
+    case DI_STATUS_BAD_INDEX:
+      return "index out of range";
     case DI_STATUS_NOT_FOUND_READ:
       return "attribute not found (read)";
     case DI_STATUS_NOT_FOUND_WRITE:
@@ -226,6 +267,19 @@ inline const char *product_id_name(uint16_t pid) {
 }
 
 inline bool product_is_wired(uint16_t pid) { return pid == 0x8020 || pid == 0x8021; }
+
+// Alarms on the controller's display ("Er" + two digits) that no error code (0x03F0) reports. nullptr for
+// the others: they only announce a fault that a room's or controller's error code gives in more detail.
+inline const char *alarm_code_name(uint8_t code) {
+  switch (code) {
+    case 3:
+      return "Cooling without reference room";
+    case 10:
+      return "Repeater missing";
+    default:
+      return nullptr;
+  }
+}
 
 // Render an output-channel bitmap (bit k = actuator channel k+1) as a 1-indexed, comma-joined list
 // ("#1, #3, #7"), or "none" when no bit is set.
